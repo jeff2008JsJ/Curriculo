@@ -25,6 +25,12 @@ Abra `http://localhost:8765`. Execute dentro de `app-vagas`. A porta pode ser tr
 - Mensagem completa e botão de cópia em cada vaga. Os links oficiais abrem em outra aba. Abrir um portal **não envia candidatura nem muda o status**; o registro é manual, após o envio pelo usuário.
 - Download direto do `curriculo.pdf` na raiz deste repositório, correspondente a `https://raw.githubusercontent.com/jeff2008JsJ/Curriculo/main/curriculo.pdf`. O servidor envia `Content-Disposition: attachment` para forçar o download, sem depender de CORS de terceiros.
 
+## Instalar no iPhone
+
+Abra o App no Safari, entre na Devin e escolha **Compartilhar → Adicionar à Tela de Início → Adicionar**. Se houver **Abrir como App da Web**, deixe ativado. O ícone próprio **Próximo passo** abre em modo standalone, sem a barra do Safari; `viewport-fit=cover` e safe-area protegem o conteúdo do recorte da câmera e do indicador inferior, em ambas as orientações. Não é um aplicativo da App Store e requer internet.
+
+Antes de instalar, exporte um backup. O app da Tela de Início pode usar armazenamento/login separados do Safari; entre novamente e importe o backup se necessário. Não há sincronização automática. O manifest usa credenciais da sessão porque o App é autenticado; ícones PNG de 180/192/512 px e metadados Apple são servidos explicitamente pelo backend. Não há service worker nem cache offline de currículo, dados pessoais ou respostas da IA. As instruções também estão em **Como usar o painel**.
+
 ## Gemini no servidor
 
 **Preparar currículo com IA** em cada vaga abre uma versão preenchida a partir do `index.html` original. Cole opcionalmente a descrição (até 12.000 caracteres) e escolha **Adaptar com IA** para sugerir um resumo e destacar habilidades verificadas. Experiências, projetos, formação e contatos são copiados da fonte. Revise/edite todo o texto, copie ou baixe TXT/PDF. O PDF adaptado pode ter mais páginas; o original continua intacto.
