@@ -39,7 +39,7 @@ def area_for(title):
         return "Dados e BI"
     if re.search(r"\b(automation|automacao|processos|process|rpa)\b", title):
         return "Automação e Processos"
-    if re.search(r"\b(developer|desenvolvedor|desenvolvedora|software|frontend|backend|full.?stack|programador|qa)\b", title):
+    if re.search(r"\b(developer|desenvolvedor|desenvolvedora|software|frontend|backend|full.?stack|programador|qa|sdk)\b", title):
         return "Desenvolvimento"
     if re.search(r"\b(logistics|logistica|operations analyst|analista de operacoes|supply chain)\b", title):
         return "Logística/Operações"

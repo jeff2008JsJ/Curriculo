@@ -32,7 +32,7 @@ class FeedTest(unittest.TestCase):
         self.assertIsNotNone(jobfeeds.normalize_job("Remotive", {**RAW, "description": "Experience at Metalfrio"}))
 
     def test_maps_areas_without_marking_as_manually_verified(self):
-        for title, area in (("Junior Data Analyst", "Dados e BI"), ("RPA Automation Analyst", "Automação e Processos"), ("Backend Developer", "Desenvolvimento"), ("Logistics Analyst", "Logística/Operações")):
+        for title, area in (("Junior Data Analyst", "Dados e BI"), ("RPA Automation Analyst", "Automação e Processos"), ("Backend Developer", "Desenvolvimento"), ("SDK Engineer - Python", "Desenvolvimento"), ("Logistics Analyst", "Logística/Operações")):
             job = jobfeeds.normalize_job("Remotive", {**RAW, "title": title})
             self.assertEqual(job["area"], area)
             self.assertEqual(job["verifiedOn"], "")
