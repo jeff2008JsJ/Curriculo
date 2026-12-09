@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {SEED_JOBS} from '../public/seed.js';
-import {STORAGE_KEY, AREAS, loadJobs, saveJobs, parseBackup, serializeJobs, validateJobs, filterJobs, safeUrl, localDateFromTimestamp, applicationDateForStatus, updateJobStatus, deadlineDays} from '../public/store.js';
+import {STORAGE_KEY, AREAS, loadJobs, saveJobs, parseBackup, serializeJobs, validateJobs, filterJobs, safeUrl, localDateFromTimestamp, applicationDateForStatus, updateJobStatus, deadlineDays, canApplyToJob} from '../public/store.js';
 
 function storage() {
   const values = new Map();
@@ -78,6 +78,14 @@ test('prazos próximos incluem hoje e cinco dias, respeitando virada de ano',()=
   assert.equal(deadlineDays('2026-12-08','2026-12-09'),-1);
   assert.equal(deadlineDays('2027-01-02','2026-12-31'),2);
   assert.equal(deadlineDays('','2026-12-09'),null);
+});
+
+test('clique após a virada do dia revalida o prazo; anúncios salvos não alteram etapas existentes',()=>{
+  const job={...SEED_JOBS[0],status:'Nova',deadline:'2026-12-09'};
+  assert.equal(canApplyToJob(job,'2026-12-09'),true);
+  assert.equal(canApplyToJob(job,'2026-12-10'),false);
+  assert.equal(canApplyToJob({...job,deadline:''},'2026-12-10'),true);
+  for(const status of ['Aplicada','Entrevista','Recusada'])assert.equal(canApplyToJob({...job,status},'2026-12-09'),false);
 });
 
 test('dados corrompidos e versões desconhecidas não são sobrescritos',()=>{

@@ -1,7 +1,7 @@
 import {SEED_JOBS} from './seed.js';
 import {openResume} from './resume-ui.js';
 import {confirmAction} from './ui.js';
-import {STORAGE_KEY, STATUSES, loadState, saveJobs, serializeJobs, parseBackupState, filterJobs, safeUrl, localDateFromTimestamp, applicationDateForStatus, updateJobStatus, deadlineDays} from './store.js';
+import {STORAGE_KEY, STATUSES, loadState, saveJobs, serializeJobs, parseBackupState, filterJobs, safeUrl, localDateFromTimestamp, applicationDateForStatus, updateJobStatus, deadlineDays, canApplyToJob} from './store.js';
 import {feedKeys, mergeFeedJobs, requestFeeds} from './feeds.js';
 
 const $ = selector => document.querySelector(selector);
@@ -68,7 +68,7 @@ function card(job) {
   const initials = job.company === 'B3' ? 'B3' : job.company === 'C6 Bank' ? 'C6' : job.company.split(/\s+/).slice(0,2).map(s=>s[0]).join('');
   const days = deadlineDays(job.deadline,today());
   const expired = days!==null && days<0;
-  const canApply=job.status==='Nova' && !expired;
+  const canApply=canApplyToJob(job,today());
   const soon = days!==null && days>=0 && days<=5;
   const deadlineText=expired?'Prazo encerrado em':days===0?'Último dia ·':days===1?'Encerra amanhã ·':soon?`Faltam ${days} dias ·`:'Até';
   const deadline = job.deadline ? `<span class="deadline ${expired?'expired':soon?'soon':''}">${deadlineText} ${dateLabel(job.deadline)}</span>` : '';
@@ -190,7 +190,10 @@ function applyToJob(event) {
   // Opening a portal is not proof of submission; tracking can be undone.
   // Open before saving/rendering so Safari retains the direct user gesture.
   window.open(safeUrl(job.url),'_blank','noopener,noreferrer');
-  if(job.status==='Nova')changeJobStatus(job.id,'Aplicada');
+  if(canApplyToJob(job,today()))changeJobStatus(job.id,'Aplicada');
+  else if(job.status==='Nova'){
+    render();notify('O prazo informado terminou. Confira a disponibilidade no portal; a vaga não foi marcada como Aplicada.');
+  }
 }
 $('#job-list').addEventListener('click',applyToJob);
 $('#job-list').addEventListener('auxclick',applyToJob);

@@ -32,6 +32,11 @@ export function deadlineDays(deadline, currentDay) {
   return Math.round((Date.parse(deadline+'T00:00:00Z')-Date.parse(currentDay+'T00:00:00Z'))/86400000);
 }
 
+export function canApplyToJob(job, currentDay) {
+  const days=deadlineDays(job.deadline,currentDay);
+  return job.status==='Nova' && (days===null || days>=0);
+}
+
 function field(value, max = 10000) {
   return typeof value === 'string' ? value.trim().slice(0, max) : '';
 }
