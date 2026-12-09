@@ -94,6 +94,7 @@ function clearFilters() {
 function openForm(job = null) {
   editId = job?.id || null;
   const form = $('#job-form'); form.reset();
+  form.dataset.revision = job?.updatedAt || '';
   $('#form-title').textContent = job ? 'Editar vaga' : 'Adicionar vaga';
   $('#form-error').textContent = '';
   if (job) {
@@ -150,6 +151,10 @@ $('#job-form').addEventListener('submit',event=>{
   if(!safeUrl(form.get('url'))){$('#form-error').textContent='Use um link válido que comece com https:// ou http://.';return;}
   if(!form.get('company').trim() || !form.get('title').trim()){$('#form-error').textContent='Preencha empresa e cargo.';return;}
   const previous = jobs.find(j=>j.id===editId);
+  if (editId && (!previous || previous.updatedAt !== event.target.dataset.revision)) {
+    $('#form-error').textContent='Esta vaga foi alterada em outra aba. Feche e reabra o cadastro para editar a versão atual, sem perder as alterações já salvas.';
+    return;
+  }
   const job = {...previous,id:editId||crypto.randomUUID(),modalities,updatedAt:new Date().toISOString(),skills:form.get('skills').split(',').map(s=>s.trim()).filter(Boolean)};
   for(const key of ['company','title','url','area','status','location','publishedOn','deadline','fit','message','notes'])job[key]=form.get(key).trim();
   job.appliedAt=job.status==='Nova'?'':(previous?.appliedAt||new Date().toISOString());
