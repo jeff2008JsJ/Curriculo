@@ -4,6 +4,8 @@ const drafts = new Map();
 let activeJob = null;
 let controller = null;
 let requestVersion = 0;
+// An edited target is a different resume version, not a cache hit by vacancy ID.
+const draftKey = job => job ? JSON.stringify([job.id, job.company, job.title]) : '';
 
 async function request(path, body, signal) {
   const response = await fetch(path, {method:'POST', headers:{'Content-Type':'application/json','X-Requested-With':'ProximoPasso'},body:JSON.stringify(body),signal});
@@ -28,8 +30,8 @@ function paint(result) {
 
 function remember() {
   if(!activeJob)return;
-  const previous = drafts.get(activeJob.id);
-  if(previous)drafts.set(activeJob.id,{...previous,text:$('#resume-text').value,description:$('#resume-description').value});
+  const previous = drafts.get(draftKey(activeJob));
+  if(previous)drafts.set(draftKey(activeJob),{...previous,text:$('#resume-text').value,description:$('#resume-description').value});
 }
 
 function busy(loading) {
@@ -50,12 +52,12 @@ export async function openResume(job) {
   $('#resume-target').textContent = `${job.title} · ${job.company}`;
   $('#resume-error').textContent = '';
   $('#resume-action-status').textContent = '';
-  $('#resume-description').value = drafts.get(job.id)?.description || '';
+  $('#resume-description').value = drafts.get(draftKey(job))?.description || '';
   $('#resume-text').value = '';
   $('#resume-state').textContent = 'Preenchendo com seu currículo atual…';
   $('#resume-review').hidden = true;
   $('#resume-dialog').showModal();
-  const saved = drafts.get(job.id);
+  const saved = drafts.get(draftKey(job));
   if(saved){paint(saved);busy(false);return;}
   controller = new AbortController();
   busy(true);
@@ -64,7 +66,7 @@ export async function openResume(job) {
     const response = await request('./api/resume/base',{job:activeJob},controller.signal);
     const result = await response.json();
     if(version!==requestVersion)return;
-    drafts.set(job.id,result);paint(result);
+    drafts.set(draftKey(job),result);paint(result);
   } catch(error) {
     if(version===requestVersion && error.name!=='AbortError'){
       $('#resume-state').textContent = 'Não foi possível preencher agora. O currículo original continua disponível.';
@@ -76,7 +78,7 @@ export async function openResume(job) {
 $('#generate-resume').addEventListener('click',async()=>{
   const description = $('#resume-description').value;
   if(description.length>12000){$('#resume-error').textContent='Use até 12.000 caracteres na descrição.';return;}
-  if(drafts.get(activeJob.id)?.edited && !confirm('Gerar novamente substitui suas edições. Deseja continuar?'))return;
+  if(drafts.get(draftKey(activeJob))?.edited && !confirm('Gerar novamente substitui suas edições. Deseja continuar?'))return;
   controller?.abort();controller = new AbortController();
   const version=++requestVersion;
   const generationController=controller;
@@ -91,9 +93,9 @@ $('#generate-resume').addEventListener('click',async()=>{
     // A provider failure is not permission to erase an existing reviewed draft.
     if(result.mode!=='ai' && $('#resume-text').value){
       result.text=$('#resume-text').value;
-      result.edited=drafts.get(activeJob.id)?.edited || false;
+      result.edited=drafts.get(draftKey(activeJob))?.edited || false;
     }
-    drafts.set(activeJob.id,{...result,description});paint(result);
+    drafts.set(draftKey(activeJob),{...result,description});paint(result);
   } catch(error) {
     if(version===requestVersion && $('#resume-dialog').open)$('#resume-error').textContent=error.name==='AbortError'?'A IA demorou para responder. Seu currículo preenchido continua disponível; tente novamente.':`${error.message} Seu texto foi mantido.`;
   } finally {clearTimeout(timer);if(version===requestVersion && $('#resume-dialog').open)busy(false);}
@@ -124,6 +126,6 @@ $('#download-resume-pdf').addEventListener('click',async()=>{
 $('#resume-description').addEventListener('input',remember);
 $('#resume-text').addEventListener('input',()=>{
   // Keep edits in this tab while allowing regeneration to detect manual changes.
-  const previous=drafts.get(activeJob?.id);if(previous){previous.edited=true;previous.text=$('#resume-text').value;}
+  const previous=drafts.get(draftKey(activeJob));if(previous){previous.edited=true;previous.text=$('#resume-text').value;}
 });
 $('#resume-dialog').addEventListener('close',()=>{++requestVersion;controller?.abort();remember();activeJob=null;});
