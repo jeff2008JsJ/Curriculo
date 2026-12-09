@@ -1,1 +1,1 @@
--r app-vagas/requirements.txt
+reportlab==4.4.3
