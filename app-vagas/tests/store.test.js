@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {SEED_JOBS} from '../public/seed.js';
-import {STORAGE_KEY, AREAS, loadJobs, saveJobs, parseBackup, serializeJobs, validateJobs, filterJobs, safeUrl, localDateFromTimestamp, applicationDateForStatus, deadlineDays} from '../public/store.js';
+import {STORAGE_KEY, AREAS, loadJobs, saveJobs, parseBackup, serializeJobs, validateJobs, filterJobs, safeUrl, localDateFromTimestamp, applicationDateForStatus, updateJobStatus, deadlineDays} from '../public/store.js';
 
 function storage() {
   const values = new Map();
@@ -38,6 +38,37 @@ test('recusa ou entrevista direta não inventa data de candidatura e preserva hi
   assert.equal(applicationDateForStatus('Aplicada','',now),now);
   assert.equal(applicationDateForStatus('Recusada',now),now);
   assert.equal(applicationDateForStatus('Nova',now),'');
+});
+
+test('registrar Aplicada move de Novas vagas para Candidaturas e preserva tudo após recarregar',()=>{
+  const disk=storage(),now='2026-12-09T17:50:00.000Z';
+  const jobs=loadJobs(disk,SEED_JOBS);
+  jobs[0].notes='Contato combinado';jobs[0].message='Minha apresentação';
+  const original=structuredClone(jobs[0]);
+  jobs[0]=updateJobStatus(jobs[0],'Aplicada',now);
+  saveJobs(disk,jobs);
+  const restored=loadJobs(disk,SEED_JOBS);
+  assert.equal(restored.length,jobs.length);
+  assert.equal(filterJobs(restored,{view:'new'}).length,8);
+  assert.equal(filterJobs(restored,{view:'applications'})[0].id,original.id);
+  assert.deepEqual(restored[0],{...original,status:'Aplicada',appliedAt:now,updatedAt:now});
+  assert.equal(updateJobStatus(restored[0],'Aplicada'),restored[0]);
+  restored[0]=updateJobStatus(restored[0],'Nova','2026-12-09T17:51:00.000Z');
+  saveJobs(disk,restored);
+  assert.equal(filterJobs(loadJobs(disk,SEED_JOBS),{view:'new'}).length,9);
+  assert.equal(loadJobs(disk,SEED_JOBS)[0].appliedAt,'');
+  assert.equal(loadJobs(disk,SEED_JOBS)[0].notes,original.notes);
+});
+
+test('abas separam vagas novas, candidaturas e entrevistas sem esconder o histórico da visão completa',()=>{
+  const jobs=loadJobs(storage(),SEED_JOBS).slice(0,4).map((job,i)=>({...job,status:['Nova','Aplicada','Entrevista','Recusada'][i]}));
+  assert.deepEqual(filterJobs(jobs,{view:'new'}).map(j=>j.status),['Nova']);
+  assert.deepEqual(filterJobs(jobs,{view:'applications'}).map(j=>j.status),['Aplicada','Entrevista','Recusada']);
+  assert.deepEqual(filterJobs(jobs,{view:'interviews'}).map(j=>j.status),['Entrevista']);
+  assert.equal(filterJobs(jobs,{view:'all'}).length,4);
+  assert.equal(filterJobs(jobs,{view:'new',status:'Aplicada'}).length,0);
+  const now='2026-12-09T17:52:00.000Z',applied='2026-12-08T12:00:00.000Z';
+  assert.equal(updateJobStatus({...jobs[1],appliedAt:applied},'Entrevista',now).appliedAt,applied);
 });
 
 test('prazos próximos incluem hoje e cinco dias, respeitando virada de ano',()=>{

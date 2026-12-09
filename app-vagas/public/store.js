@@ -22,6 +22,11 @@ export function applicationDateForStatus(status, previous='', now=new Date().toI
   return status==='Aplicada' ? (previous || now) : previous;
 }
 
+export function updateJobStatus(job, status, now=new Date().toISOString()) {
+  if(job.status===status)return job;
+  return {...job,status,appliedAt:applicationDateForStatus(status,job.appliedAt,now),updatedAt:now};
+}
+
 export function deadlineDays(deadline, currentDay) {
   if(!deadline)return null;
   return Math.round((Date.parse(deadline+'T00:00:00Z')-Date.parse(currentDay+'T00:00:00Z'))/86400000);
@@ -113,6 +118,7 @@ export function filterJobs(jobs, {query = '', modality = 'Todas', status = 'Todo
       (modality === 'Todas' || job.modalities.includes(modality)) &&
       (status === 'Todos' || job.status === status) &&
       (area === 'Todas' || job.area === area) &&
+      (view !== 'new' || job.status === 'Nova') &&
       (view !== 'applications' || job.status !== 'Nova') &&
       (view !== 'interviews' || job.status === 'Entrevista');
   });

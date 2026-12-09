@@ -1,7 +1,7 @@
 import {SEED_JOBS} from './seed.js';
 import {openResume} from './resume-ui.js';
 import {confirmAction} from './ui.js';
-import {STORAGE_KEY, STATUSES, loadState, saveJobs, serializeJobs, parseBackupState, filterJobs, safeUrl, localDateFromTimestamp, applicationDateForStatus, deadlineDays} from './store.js';
+import {STORAGE_KEY, STATUSES, loadState, saveJobs, serializeJobs, parseBackupState, filterJobs, safeUrl, localDateFromTimestamp, applicationDateForStatus, updateJobStatus, deadlineDays} from './store.js';
 import {feedKeys, mergeFeedJobs, requestFeeds} from './feeds.js';
 
 const $ = selector => document.querySelector(selector);
@@ -11,18 +11,23 @@ const dateLabel = value => value ? new Intl.DateTimeFormat('pt-BR', {day:'2-digi
 const today = () => {const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;};
 let jobs = [], editId = null, messageId = null, storageError = false, toastTimer;
 let dismissedFeedKeys=[], refreshing=false, storageRevision=0;
-const filters = {query:'', modality:'Todas', status:'Todos', area:'Todas', view:'all'};
+const filters = {query:'', modality:'Todas', status:'Todos', area:'Todas', view:'new'};
 $('#job-form').noValidate=true;
 document.querySelectorAll('a[href="./curriculo.pdf"]').forEach(link=>link.download='Curriculo_Jerfferson_de_Carvalho_Santos.pdf');
 const mobileHelp=$('#help-button').cloneNode(true);mobileHelp.id='mobile-help';mobileHelp.textContent='Como usar o painel';$('.topbar').append(mobileHelp);
 
-function notify(message) {
+function notify(message, {undo}={}) {
   clearTimeout(toastTimer);
   // Um diálogo nativo fica na top layer: a confirmação precisa estar dentro dele.
   ($('dialog[open]') || document.body).append($('#toast'));
   $('#toast').textContent = message;
+  if(undo){
+    const button=document.createElement('button');
+    button.type='button';button.className='text-button';button.textContent='Desfazer';
+    button.addEventListener('click',undo,{once:true});$('#toast').append(button);
+  }
   $('#toast').hidden = false;
-  toastTimer = setTimeout(() => {$('#toast').hidden = true;}, 4500);
+  toastTimer = setTimeout(() => {$('#toast').hidden = true;}, undo?12000:4500);
 }
 
 function warnStorage(message) {
@@ -63,6 +68,7 @@ function card(job) {
   const initials = job.company === 'B3' ? 'B3' : job.company === 'C6 Bank' ? 'C6' : job.company.split(/\s+/).slice(0,2).map(s=>s[0]).join('');
   const days = deadlineDays(job.deadline,today());
   const expired = days!==null && days<0;
+  const canApply=job.status==='Nova' && !expired;
   const soon = days!==null && days>=0 && days<=5;
   const deadlineText=expired?'Prazo encerrado em':days===0?'Último dia ·':days===1?'Encerra amanhã ·':soon?`Faltam ${days} dias ·`:'Até';
   const deadline = job.deadline ? `<span class="deadline ${expired?'expired':soon?'soon':''}">${deadlineText} ${dateLabel(job.deadline)}</span>` : '';
@@ -77,17 +83,18 @@ function card(job) {
     <div class="card-dates">${job.publishedOn?`<span title="${escape(job.publicationNote || '')}">Publicada em ${dateLabel(job.publishedOn)} ${escape(job.publishedOn.slice(0,4))}</span>`:`<span>${job.source?'Encontrada automaticamente':'Adicionada por você'}</span>`}${deadline}${job.appliedAt?`<span>Candidatura registrada em ${dateLabel(localDateFromTimestamp(job.appliedAt))}</span>`:''}</div></div>
     <div class="card-message-actions">${job.message?'<button class="text-button" data-action="message">Ver mensagem de apresentação</button><button class="text-button copy-button" data-action="copy"><span aria-hidden="true">▣</span> Copiar mensagem</button>':'<span class="no-message">Adicione uma mensagem personalizada.</span><button class="text-button" data-action="edit">Escrever mensagem</button>'}</div>
     <div class="card-ai-action"><button class="button secondary" data-action="resume">Preparar currículo com IA <span aria-hidden="true">↗</span></button></div>
-    <div class="card-actions"><label class="status-wrap"><span class="status-dot ${statusClass(job.status)}"></span><span class="sr-only">Status da vaga de ${escape(job.company)}</span><select class="status-select" data-action="status" aria-label="Status da vaga de ${escape(job.company)}">${STATUSES.map(s=>`<option${s===job.status?' selected':''}>${s}</option>`).join('')}</select></label><button class="text-button delete-job" data-action="delete" aria-label="Excluir vaga de ${escape(job.company)}">Excluir</button><a class="button ${expired?'secondary expired-apply':'primary'} apply-button" href="${escape(safeUrl(job.url))}" target="_blank" rel="noopener noreferrer" title="${expired?'Prazo informado encerrado. Confira a disponibilidade no portal.':'Abrir portal oficial de candidatura'}" aria-label="${expired?'Prazo encerrado: conferir disponibilidade de':'Candidatar a'} ${escape(job.title)} na ${escape(job.company)} (abre outra aba)">${expired?'Ver vaga':'Candidatar'} <span aria-hidden="true">↗</span></a></div>
+    <div class="card-actions"><label class="status-wrap"><span class="status-dot ${statusClass(job.status)}"></span><span class="sr-only">Status da vaga de ${escape(job.company)}</span><select class="status-select" data-action="status" aria-label="Status da vaga de ${escape(job.company)}">${STATUSES.map(s=>`<option${s===job.status?' selected':''}>${s}</option>`).join('')}</select></label><button class="text-button delete-job" data-action="delete" aria-label="Excluir vaga de ${escape(job.company)}">Excluir</button><a class="button ${expired?'secondary expired-apply':'primary'} apply-button" data-action="${canApply?'apply':'view'}" href="${escape(safeUrl(job.url))}" target="_blank" rel="noopener noreferrer" title="${canApply?'Marcar como Aplicada e abrir o portal. Conclua o envio no site da empresa.':expired?'Prazo informado encerrado. Confira a disponibilidade no portal.':'Abrir o anúncio sem alterar seu status'}" aria-label="${canApply?'Candidatar a':'Ver vaga de'} ${escape(job.title)} na ${escape(job.company)} (abre outra aba)">${canApply?'Candidatar':'Ver vaga'} <span aria-hidden="true">↗</span></a></div>
     </article>`;
 }
 
 function render() {
-  $('#nav-all').textContent = $('#stat-total').textContent = jobs.length;
+  $('#stat-total').textContent = jobs.length;
+  $('#nav-all').textContent = filterJobs(jobs,{view:'new'}).length;
   $('#total-badge').textContent=filterJobs(jobs,{view:filters.view}).length;
-  const availableStatuses=filters.view==='interviews'?['Entrevista']:filters.view==='applications'?STATUSES.filter(s=>s!=='Nova'):STATUSES;
+  const availableStatuses=filters.view==='new'?['Nova']:filters.view==='interviews'?['Entrevista']:filters.view==='applications'?STATUSES.filter(s=>s!=='Nova'):STATUSES;
   if(filters.view==='interviews' || (filters.status!=='Todos' && !availableStatuses.includes(filters.status)))filters.status='Todos';
-  $('#status-filter').innerHTML=`<option value="Todos">${filters.view==='interviews'?'Em entrevista':'Todos os status'}</option>${availableStatuses.map(s=>`<option>${s}</option>`).join('')}`;
-  $('#status-filter').value=filters.status;$('#status-filter').disabled=filters.view==='interviews';
+  $('#status-filter').innerHTML=`<option value="Todos">${filters.view==='new'?'Novas vagas':filters.view==='interviews'?'Em entrevista':'Todos os status'}</option>${availableStatuses.map(s=>`<option>${s}</option>`).join('')}`;
+  $('#status-filter').value=filters.status;$('#status-filter').disabled=availableStatuses.length===1;
   $('#nav-applications').textContent = jobs.filter(j=>j.status!=='Nova').length;
   $('#nav-interviews').textContent = $('#stat-interviews').textContent = jobs.filter(j=>j.status==='Entrevista').length;
   $('#stat-new').textContent = jobs.filter(j=>j.status==='Nova').length;
@@ -98,8 +105,8 @@ function render() {
   $('#job-list').innerHTML = visible.map(card).join('');
   $('#empty-state').hidden = visible.length > 0;
   $('#result-count').textContent = `${visible.length} ${visible.length===1?'vaga encontrada':'vagas encontradas'}`;
-  $('#list-heading').firstChild.textContent = filters.view === 'applications' ? 'Suas candidaturas ' : filters.view === 'interviews' ? 'Suas entrevistas ' : 'Suas oportunidades ';
-  $('#list-subtitle').textContent = filters.view === 'applications' ? 'Acompanhe as oportunidades em que você já deu o primeiro passo.' : filters.view === 'interviews' ? 'Prepare-se para as conversas que podem abrir novas portas.' : 'Uma seleção de vagas conectadas ao seu perfil.';
+  $('#list-heading').firstChild.textContent = filters.view === 'applications' ? 'Suas candidaturas ' : filters.view === 'interviews' ? 'Suas entrevistas ' : filters.view==='new'?'Novas vagas ':'Todas as vagas ';
+  $('#list-subtitle').textContent = filters.view === 'applications' ? 'Acompanhe as oportunidades em que você já deu o primeiro passo.' : filters.view === 'interviews' ? 'Prepare-se para as conversas que podem abrir novas portas.' : filters.view==='new'?'Ao candidatar, a vaga vai para Candidaturas sem perder seu histórico.':'Todas as oportunidades salvas, em qualquer etapa.';
   $('#clear-filters').hidden = !(filters.query || filters.modality!=='Todas' || filters.status!=='Todos' || filters.area!=='Todas');
   document.querySelectorAll('[data-view]').forEach(b => { b.classList.toggle('active',b.dataset.view===filters.view); if(b.dataset.view===filters.view)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current'); });
   document.querySelectorAll('[data-modality]').forEach(b=>{b.classList.toggle('selected',b.dataset.modality===filters.modality);b.setAttribute('aria-pressed',String(b.dataset.modality===filters.modality));});
@@ -162,12 +169,36 @@ $('#job-list').addEventListener('click', async event => {
     if(commit(jobs.filter(j=>j.id!==job.id),{dismissed}))notify('Vaga excluída.');
   }
 });
+function changeJobStatus(id,status) {
+  const before=jobs.find(job=>job.id===id);if(!before)return false;
+  const updated=updateJobStatus(before,status);if(updated===before)return true;
+  if(!commit(jobs.map(job=>job.id===id?updated:job)))return false;
+  const undo=()=>{
+    const current=jobs.find(job=>job.id===id);
+    if(!current || current.updatedAt!==updated.updatedAt){notify('A vaga mudou. Use o seletor de status para voltar a Nova, sem perder as alterações.');return;}
+    if(commit(jobs.map(job=>job.id===id?{...job,status:before.status,appliedAt:before.appliedAt,updatedAt:new Date().toISOString()}:job)))notify('Alteração desfeita. Seu histórico foi mantido.');
+  };
+  notify(status==='Aplicada'?'Vaga movida para Candidaturas.':`Status atualizado para ${status}.`,{undo});
+  return true;
+}
+
+function applyToJob(event) {
+  if(event.type==='auxclick' && event.button!==1)return;
+  const link=event.target.closest('a[data-action="apply"]');if(!link)return;
+  const job=jobs.find(job=>job.id===link.closest('[data-job]').dataset.job);if(!job)return;
+  event.preventDefault();
+  // Opening a portal is not proof of submission; tracking can be undone.
+  // Open before saving/rendering so Safari retains the direct user gesture.
+  window.open(safeUrl(job.url),'_blank','noopener,noreferrer');
+  if(job.status==='Nova')changeJobStatus(job.id,'Aplicada');
+}
+$('#job-list').addEventListener('click',applyToJob);
+$('#job-list').addEventListener('auxclick',applyToJob);
 $('#job-list').addEventListener('change', event=>{
   if(event.target.dataset.action!=='status')return;
   const id=event.target.closest('[data-job]').dataset.job;
   const status=event.target.value;
-  const next = jobs.map(job=>job.id===id?{...job,status,appliedAt:applicationDateForStatus(status,job.appliedAt),updatedAt:new Date().toISOString()}:job);
-  if(commit(next))notify(`Status atualizado para ${status}.`);
+  changeJobStatus(id,status);
   const select = [...document.querySelectorAll('[data-job]')].find(el=>el.dataset.job===id)?.querySelector('select');
   select?.focus({preventScroll:true});
 });
@@ -208,7 +239,7 @@ $('#job-form').addEventListener('submit',event=>{
   job.appliedAt=applicationDateForStatus(job.status,previous?.appliedAt || '');
   if(commit(editId?jobs.map(j=>j.id===editId?job:j):[job,...jobs])){
     $('#job-dialog').close();
-    if(!editId){filters.view='all';clearFilters();}
+    if(!editId){filters.view=job.status==='Nova'?'new':'applications';clearFilters();}
     notify(editId?'Vaga atualizada. Tudo salvo.':'Nova oportunidade adicionada. Boa sorte!');
   }else{$('#form-error').textContent='Não foi possível salvar. Confira o aviso de armazenamento.';}
 });
@@ -220,7 +251,7 @@ $('#status-filter').addEventListener('change',event=>{filters.status=event.targe
 $('#sort').addEventListener('change',render);
 document.querySelectorAll('[data-modality]').forEach(b=>b.addEventListener('click',()=>{filters.modality=b.dataset.modality;render();}));
 document.querySelectorAll('[data-view]').forEach(b=>b.addEventListener('click',()=>{filters.view=b.dataset.view;clearFilters();}));
-document.querySelectorAll('[data-stat]').forEach(b=>b.addEventListener('click',()=>{filters.view='all';clearFilters();filters.status=b.dataset.stat;$('#status-filter').value=filters.status;render();}));
+document.querySelectorAll('[data-stat]').forEach(b=>b.addEventListener('click',()=>{const status=b.dataset.stat;filters.view=status==='Todos'?'all':status==='Nova'?'new':status==='Entrevista'?'interviews':'applications';clearFilters();filters.status=status==='Aplicada'?status:'Todos';render();}));
 $('#clear-filters').addEventListener('click',clearFilters);$('#empty-clear').addEventListener('click',clearFilters);
 document.querySelectorAll('[data-close]').forEach(b=>b.addEventListener('click',()=>b.closest('dialog').close()));
 document.querySelectorAll('dialog').forEach(dialog=>dialog.addEventListener('click',event=>{if(event.target===dialog){const r=dialog.getBoundingClientRect();if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)dialog.close();}}));
