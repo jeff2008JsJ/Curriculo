@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Servidor de produção do painel, com Gemini exclusivamente no backend."""
 import argparse
+import base64
+import hmac
 import json
+import os
 import socket
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -35,6 +38,24 @@ class Handler(BaseHTTPRequestHandler):
         super().setup()
         self.connection.settimeout(45)
 
+    def authorized(self):
+        """On Vercel, replace Devin's proxy login with a private app password."""
+        password = os.environ.get("APP_PASSWORD", "")
+        if not password:
+            if os.environ.get("VERCEL") == "1":
+                self.json_reply(503, {"error": "Configure APP_PASSWORD na Vercel e publique novamente."})
+                return False
+            return True  # Local loopback or the authenticated Devin App proxy.
+        expected = b"Basic " + base64.b64encode(("jefferson:" + password).encode("utf-8"))
+        if hmac.compare_digest(self.headers.get("Authorization", "").encode("utf-8"), expected):
+            return True
+        self.send_response(401)
+        self.send_header("WWW-Authenticate", 'Basic realm="Proximo passo", charset="UTF-8"')
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+        return False
+
     def reply(self, status, data, mime="application/json; charset=utf-8", filename=None):
         self.send_response(status)
         self.send_header("Content-Type", mime)
@@ -45,7 +66,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
         self.end_headers()
         try:
-            self.wfile.write(data)
+            if self.command != "HEAD":
+                self.wfile.write(data)
         except (BrokenPipeError, ConnectionResetError):
             pass
 
@@ -53,6 +75,8 @@ class Handler(BaseHTTPRequestHandler):
         self.reply(status, json.dumps(value, ensure_ascii=False).encode("utf-8"))
 
     def do_POST(self):
+        if not self.authorized():
+            return
         route = urlsplit(self.path).path
         if route not in {"/api/resume", "/api/resume/base", "/api/resume/pdf"}:
             self.json_reply(404, {"error": "Rota não encontrada."})
@@ -98,6 +122,8 @@ class Handler(BaseHTTPRequestHandler):
         self.serve(head=True)
 
     def serve(self, head):
+        if not self.authorized():
+            return
         route = urlsplit(self.path).path
         if route == "/healthz":
             data, mime = b"ok\n", "text/plain"

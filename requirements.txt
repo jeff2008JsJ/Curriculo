@@ -1,0 +1,1 @@
+-r app-vagas/requirements.txt

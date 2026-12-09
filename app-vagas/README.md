@@ -14,6 +14,8 @@ python3 -m venv .venv
 
 Abra `http://localhost:8765`. Execute dentro de `app-vagas`. A porta pode ser trocada com `--port`; por padrão, o servidor aceita apenas conexões locais em `127.0.0.1`. `/healthz` é a rota de saúde. `npm start` é um atalho opcional quando Node está disponível. O cabeçalho da API impede requisições cross-origin do navegador, mas não é autenticação: não exponha o processo diretamente à rede. No Devin App, use `--host 0.0.0.0` somente atrás do proxy autenticado da Devin.
 
+Para publicar na **Vercel Hobby**, com link independente e senha própria, siga [VERCEL.md](./VERCEL.md). A raiz de deploy é a do repositório (`./`), não `app-vagas/`.
+
 ## Funcionalidades
 
 - Busca sem distinção de acentos, filtros combinados de modalidade, área e status e ordenação por recomendação, prazo, publicação ou empresa.
@@ -27,7 +29,7 @@ Abra `http://localhost:8765`. Execute dentro de `app-vagas`. A porta pode ser tr
 
 ## Instalar no iPhone
 
-Abra o App no Safari, entre na Devin e escolha **Compartilhar → Adicionar à Tela de Início → Adicionar**. Se houver **Abrir como App da Web**, deixe ativado. O ícone próprio **Próximo passo** abre em modo standalone, sem a barra do Safari; `viewport-fit=cover` e safe-area protegem o conteúdo do recorte da câmera e do indicador inferior, em ambas as orientações. Não é um aplicativo da App Store e requer internet.
+Abra o App no Safari, entre se solicitado e escolha **Compartilhar → Adicionar à Tela de Início → Adicionar**. Se houver **Abrir como App da Web**, deixe ativado. O ícone próprio **Próximo passo** abre em modo standalone, sem a barra do Safari; `viewport-fit=cover` e safe-area protegem o conteúdo do recorte da câmera e do indicador inferior, em ambas as orientações. Não é um aplicativo da App Store e requer internet.
 
 Antes de instalar, exporte um backup. O app da Tela de Início pode usar armazenamento/login separados do Safari; entre novamente e importe o backup se necessário. Não há sincronização automática. O manifest usa credenciais da sessão porque o App é autenticado; ícones PNG de 180/192/512 px e metadados Apple são servidos explicitamente pelo backend. Não há service worker nem cache offline de currículo, dados pessoais ou respostas da IA. As instruções também estão em **Como usar o painel**.
 

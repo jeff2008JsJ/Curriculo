@@ -1,0 +1,7 @@
+"""Vercel entrypoint; use the same server and original resume as the Devin App."""
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "app-vagas"))
+
+from server import Handler as handler

@@ -141,6 +141,45 @@ class HTTPTest(unittest.TestCase):
         connection.close()
         return result
 
+    def test_vercel_requires_app_password_before_serving_any_route(self):
+        with patch.dict(os.environ, {"VERCEL": "1", "APP_PASSWORD": ""}):
+            status, _, data = self.request("/api/resume", {"job": JOB})
+            self.assertEqual(status, 503)
+            self.assertIn("APP_PASSWORD", json.loads(data)["error"])
+            connection = HTTPConnection("127.0.0.1", self.server.server_port, timeout=5)
+            connection.request("GET", "/")
+            response = connection.getresponse()
+            self.assertEqual(response.status, 503)
+            response.read()
+            connection.close()
+
+    def test_password_protects_page_and_provider_without_affecting_local_mode(self):
+        password = "test-only-password-acentuação"
+        authorization = "Basic " + base64.b64encode(("jefferson:" + password).encode()).decode()
+        headers = {"Content-Type": "application/json", "X-Requested-With": "ProximoPasso", "Authorization": authorization}
+        with patch.dict(os.environ, {"VERCEL": "1", "APP_PASSWORD": password, "GEMINI_API_KEY": ""}), patch("resume.urllib.request.urlopen") as provider:
+            for supplied in (None, "Basic wrong", "Basic não-ascii"):
+                request_headers = dict(headers)
+                if supplied is None:
+                    request_headers.pop("Authorization")
+                else:
+                    request_headers["Authorization"] = supplied
+                status, response_headers, _ = self.request("/api/resume", {"job": JOB}, request_headers)
+                self.assertEqual(status, 401)
+                self.assertIn("Basic", response_headers["WWW-Authenticate"])
+                self.assertEqual(response_headers["Cache-Control"], "no-store")
+            provider.assert_not_called()
+            self.assertEqual(self.request("/api/resume/base", {"job": JOB}, headers)[0], 200)
+            for method, auth, expected in (("GET", None, 401), ("GET", authorization, 200), ("HEAD", authorization, 200)):
+                connection = HTTPConnection("127.0.0.1", self.server.server_port, timeout=5)
+                connection.request(method, "/", headers={"Authorization": auth} if auth else {})
+                response = connection.getresponse()
+                self.assertEqual(response.status, expected)
+                data = response.read()
+                if method == "HEAD":
+                    self.assertEqual(data, b"")
+                connection.close()
+
     def test_base_and_missing_key_api(self):
         with patch.dict(os.environ, {"GEMINI_API_KEY": ""}):
             for path, mode in [("/api/resume/base", "base"), ("/api/resume", "fallback")]:
