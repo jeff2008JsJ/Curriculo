@@ -1,0 +1,77 @@
+export const STORAGE_KEY = 'jefferson.vagas.v1';
+export const STATUSES = ['Nova', 'Aplicada', 'Entrevista', 'Recusada'];
+export const MODALITIES = ['Remoto', 'Híbrido', 'Presencial'];
+export const AREAS = ['Dados e BI', 'Automação e Processos', 'Desenvolvimento', 'Logística/Operações'];
+const MAX_JOBS = 2000;
+
+export function safeUrl(value) {
+  try {
+    const url = new URL(value);
+    return ['https:', 'http:'].includes(url.protocol) && !url.username && !url.password ? url.href : '';
+  } catch { return ''; }
+}
+
+function field(value, max = 10000) {
+  return typeof value === 'string' ? value.trim().slice(0, max) : '';
+}
+
+export function validateJobs(input) {
+  if (!Array.isArray(input) || input.length > MAX_JOBS) throw new Error('Lista de vagas inválida.');
+  const ids = new Set();
+  return input.map(job => {
+    if (!job || typeof job !== 'object') throw new Error('Vaga inválida.');
+    const id = field(job.id, 100);
+    const company = field(job.company, 150);
+    const title = field(job.title, 200);
+    const url = safeUrl(job.url);
+    const modalities = Array.isArray(job.modalities) ? [...new Set(job.modalities.filter(m => MODALITIES.includes(m)))] : [];
+    if (!id || ids.has(id) || !company || !title || !url || !modalities.length || !STATUSES.includes(job.status)) {
+      throw new Error('Confira empresa, cargo, link, modalidade e status das vagas.');
+    }
+    ids.add(id);
+    const date = value => /^\d{4}-\d{2}-\d{2}$/.test(value || '') && !Number.isNaN(Date.parse(value)) ? value : '';
+    return {
+      id, company, title, url, modalities, status: job.status,
+      location: field(job.location, 300), message: field(job.message), fit: field(job.fit), notes: field(job.notes),
+      skills: Array.isArray(job.skills) ? job.skills.slice(0, 12).map(s => field(s, 50)).filter(Boolean) : [],
+      publishedOn: date(job.publishedOn), deadline: date(job.deadline), verifiedOn: date(job.verifiedOn),
+      publicationNote: field(job.publicationNote, 500), area: AREAS.includes(job.area) ? job.area : 'Dados e BI', featured: job.featured === true,
+      appliedAt: field(job.appliedAt, 50), updatedAt: field(job.updatedAt, 50)
+    };
+  });
+}
+
+export function parseBackup(raw) {
+  const data = JSON.parse(raw);
+  if (!data || data.version !== 1) throw new Error('Formato de backup não reconhecido.');
+  return validateJobs(data.jobs);
+}
+
+export function loadJobs(storage, seed) {
+  const raw = storage.getItem(STORAGE_KEY);
+  return raw === null ? validateJobs(seed) : parseBackup(raw);
+}
+
+export function serializeJobs(jobs) {
+  return JSON.stringify({version: 1, exportedAt: new Date().toISOString(), jobs: validateJobs(jobs)}, null, 2);
+}
+
+export function saveJobs(storage, jobs) {
+  const checked = validateJobs(jobs);
+  storage.setItem(STORAGE_KEY, serializeJobs(checked));
+  return checked;
+}
+
+export function filterJobs(jobs, {query = '', modality = 'Todas', status = 'Todos', area = 'Todas', view = 'all'} = {}) {
+  const normalize = value => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const terms = normalize(query).split(/\s+/).filter(Boolean);
+  return jobs.filter(job => {
+    const haystack = normalize([job.company, job.title, job.location, job.fit, ...job.skills].join(' '));
+    return terms.every(term => haystack.includes(term)) &&
+      (modality === 'Todas' || job.modalities.includes(modality)) &&
+      (status === 'Todos' || job.status === status) &&
+      (area === 'Todas' || job.area === area) &&
+      (view !== 'applications' || job.status !== 'Nova') &&
+      (view !== 'interviews' || job.status === 'Entrevista');
+  });
+}
