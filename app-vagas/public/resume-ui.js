@@ -16,7 +16,7 @@ async function request(path, body, signal) {
 
 function paint(result) {
   $('#resume-text').value = result.text;
-  const messages = {base:'Currículo preenchido com seus dados atuais. Use a IA para destacar o que combina com esta vaga.',ai:'Adaptado com Gemini. Revise o resumo, os dados e as habilidades antes de usar.',fallback:'A IA está indisponível no momento. Preenchemos com seu currículo original, sem adaptação por IA. Você pode editar, copiar e baixar normalmente.'};
+  const messages = {base:'Currículo preenchido com seus dados atuais. Use a IA para destacar o que combina com esta vaga.',ai:'Adaptado com Gemini. Revise o resumo, os dados e as habilidades antes de usar.',fallback:'A IA está indisponível no momento. Nenhuma adaptação por IA foi feita; seu texto e suas edições continuam disponíveis para revisar e baixar.'};
   $('#resume-state').textContent = messages[result.mode] || messages.fallback;
   $('#resume-state').classList.toggle('warning',result.mode==='fallback');
   $('#resume-notes').replaceChildren();
@@ -88,6 +88,11 @@ $('#generate-resume').addEventListener('click',async()=>{
     const response = await request('./api/resume',{job:{...activeJob,description}},signal);
     const result = await response.json();
     if(version!==requestVersion)return;
+    // A provider failure is not permission to erase an existing reviewed draft.
+    if(result.mode!=='ai' && $('#resume-text').value){
+      result.text=$('#resume-text').value;
+      result.edited=drafts.get(activeJob.id)?.edited || false;
+    }
     drafts.set(activeJob.id,{...result,description});paint(result);
   } catch(error) {
     if(version===requestVersion && $('#resume-dialog').open)$('#resume-error').textContent=error.name==='AbortError'?'A IA demorou para responder. Seu currículo preenchido continua disponível; tente novamente.':`${error.message} Seu texto foi mantido.`;
