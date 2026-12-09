@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {SEED_JOBS} from '../public/seed.js';
-import {STORAGE_KEY, AREAS, loadJobs, saveJobs, parseBackup, serializeJobs, validateJobs, filterJobs, safeUrl, localDateFromTimestamp} from '../public/store.js';
+import {STORAGE_KEY, AREAS, loadJobs, saveJobs, parseBackup, serializeJobs, validateJobs, filterJobs, safeUrl, localDateFromTimestamp, applicationDateForStatus, deadlineDays} from '../public/store.js';
 
 function storage() {
   const values = new Map();
@@ -28,6 +28,25 @@ test('status, notas, novas vagas e edições sobrevivem ao recarregamento sem du
 
 test('uma lista vazia importada não é substituída pelas vagas iniciais',()=>{
   const disk=storage();saveJobs(disk,[]);assert.deepEqual(loadJobs(disk,SEED_JOBS),[]);
+  assert.throws(()=>parseBackup(serializeJobs([])),/backup está vazio/);
+});
+
+test('recusa ou entrevista direta não inventa data de candidatura e preserva histórico real',()=>{
+  const now='2026-12-09T12:00:00.000Z';
+  assert.equal(applicationDateForStatus('Recusada','',now),'');
+  assert.equal(applicationDateForStatus('Entrevista','',now),'');
+  assert.equal(applicationDateForStatus('Aplicada','',now),now);
+  assert.equal(applicationDateForStatus('Recusada',now),now);
+  assert.equal(applicationDateForStatus('Nova',now),'');
+});
+
+test('prazos próximos incluem hoje e cinco dias, respeitando virada de ano',()=>{
+  assert.equal(deadlineDays('2026-12-12','2026-12-09'),3);
+  assert.equal(deadlineDays('2026-12-14','2026-12-09'),5);
+  assert.equal(deadlineDays('2026-12-09','2026-12-09'),0);
+  assert.equal(deadlineDays('2026-12-08','2026-12-09'),-1);
+  assert.equal(deadlineDays('2027-01-02','2026-12-31'),2);
+  assert.equal(deadlineDays('','2026-12-09'),null);
 });
 
 test('dados corrompidos e versões desconhecidas não são sobrescritos',()=>{

@@ -20,6 +20,8 @@ Abra `http://localhost:8765`. Execute dentro de `app-vagas`. A porta pode ser tr
 - Áreas: Dados e BI, Automação e Processos, Desenvolvimento e Logística/Operações. A seleção inicial não tem vaga de Desenvolvimento; o filtro mostra o estado vazio e a área está disponível no cadastro.
 - Modalidades múltiplas são preservadas: HR Path aparece em Remoto e Híbrido. Os detalhes de visitas e dias presenciais continuam visíveis.
 - Status Nova, Aplicada, Entrevista e Recusada, edição de vagas, cadastro e anotações pessoais.
+- Exclusão de vaga com confirmação dentro do app; validação de campos em português, abaixo dos campos. A data de candidatura só é criada ao marcar Aplicada, sem inventá-la em recusa/entrevista direta.
+- Contador do título e opções de status acompanham a aba atual. Prazos de até cinco dias recebem destaque; com prazo vencido, o botão muda para Ver vaga para conferir disponibilidade no portal.
 - Mensagem completa e botão de cópia em cada vaga. Os links oficiais abrem em outra aba. Abrir um portal **não envia candidatura nem muda o status**; o registro é manual, após o envio pelo usuário.
 - Download direto do `curriculo.pdf` na raiz deste repositório, correspondente a `https://raw.githubusercontent.com/jeff2008JsJ/Curriculo/main/curriculo.pdf`. O servidor envia `Content-Disposition: attachment` para forçar o download, sem depender de CORS de terceiros.
 
@@ -39,7 +41,7 @@ Rotas: `POST /api/resume/base` preenche sem IA, `POST /api/resume` adapta com fa
 
 Vagas e status ficam no **localStorage deste navegador e origem**, sob a chave `jefferson.vagas.v1`. Não há banco externo, telemetria ou sincronização entre aparelhos. As alterações sobrevivem a recargas; abas da mesma origem recebem atualizações. Dados do usuário não são gravados no git. Versões de currículo e descrições coladas ficam apenas na memória da aba até recarregar e não entram no backup: baixe TXT/PDF para guardar. O envio explícito de conteúdo profissional ao Gemini é descrito acima e na interface.
 
-Use **Exportar backup** para guardar todas as vagas, mensagens, notas e status. **Importar** valida o arquivo e pede confirmação antes de substituir os dados; não mescla listas. Dados corrompidos não são silenciosamente sobrescritos nem substituídos por uma nova seleção. Uma falha de gravação é informada sem alegar sucesso. Limpar os dados do navegador remove o acompanhamento; mantenha um backup.
+Use **Exportar backup** para guardar todas as vagas, mensagens, notas e status. **Importar** valida o arquivo e pede confirmação em um modal em português antes de substituir os dados; não mescla listas e rejeita backups com zero vagas. Uma lista vazia após exclusões explícitas continua válida no armazenamento local. Dados corrompidos não são silenciosamente sobrescritos nem substituídos por uma nova seleção. Uma falha de gravação é informada sem alegar sucesso. Limpar os dados do navegador remove o acompanhamento; mantenha um backup.
 
 `public/seed.js` contém a seleção inicial. As mensagens são transcritas integralmente do arquivo `vagas_jefferson.md` fornecido pelo usuário. Os requisitos e ressalvas do levantamento aparecem no campo de aderência, e as datas de publicação e os prazos são mantidos. A disponibilidade de vagas pode mudar depois da verificação.
 

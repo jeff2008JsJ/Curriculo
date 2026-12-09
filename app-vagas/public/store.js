@@ -17,6 +17,16 @@ export function safeUrl(value) {
   } catch { return ''; }
 }
 
+export function applicationDateForStatus(status, previous='', now=new Date().toISOString()) {
+  if(status==='Nova')return '';
+  return status==='Aplicada' ? (previous || now) : previous;
+}
+
+export function deadlineDays(deadline, currentDay) {
+  if(!deadline)return null;
+  return Math.round((Date.parse(deadline+'T00:00:00Z')-Date.parse(currentDay+'T00:00:00Z'))/86400000);
+}
+
 function field(value, max = 10000) {
   return typeof value === 'string' ? value.trim().slice(0, max) : '';
 }
@@ -45,7 +55,7 @@ export function validateJobs(input) {
     }
     return {
       id, company, title, url, modalities, status: job.status,
-      location: field(job.location, 300), message: field(job.message), fit: field(job.fit), notes: field(job.notes),
+      location: field(job.location, 300), message: field(job.message), fit: field(job.fit).replace(', sem atribuir essa experiência ao candidato.', '.'), notes: field(job.notes),
       skills: Array.isArray(job.skills) ? job.skills.slice(0, 12).map(s => field(s, 50)).filter(Boolean) : [],
       publishedOn: date(job.publishedOn), deadline: date(job.deadline), verifiedOn: date(job.verifiedOn),
       publicationNote: field(job.publicationNote, 500), area: AREAS.includes(job.area) ? job.area : 'Dados e BI', featured: job.featured === true,
@@ -54,15 +64,17 @@ export function validateJobs(input) {
   });
 }
 
-export function parseBackup(raw) {
+export function parseBackup(raw, {allowEmpty=false}={}) {
   const data = JSON.parse(raw);
   if (!data || data.version !== 1) throw new Error('Formato de backup não reconhecido.');
-  return validateJobs(data.jobs);
+  const jobs=validateJobs(data.jobs);
+  if(!allowEmpty && !jobs.length)throw new Error('O backup está vazio (0 vagas). Suas vagas não foram alteradas.');
+  return jobs;
 }
 
 export function loadJobs(storage, seed) {
   const raw = storage.getItem(STORAGE_KEY);
-  return raw === null ? validateJobs(seed) : parseBackup(raw);
+  return raw === null ? validateJobs(seed) : parseBackup(raw,{allowEmpty:true});
 }
 
 export function serializeJobs(jobs) {

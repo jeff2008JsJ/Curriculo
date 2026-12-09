@@ -1,4 +1,5 @@
 // Only our same-origin server talks to Gemini. No key or provider SDK ships here.
+import {confirmAction} from './ui.js';
 const $ = selector => document.querySelector(selector);
 const drafts = new Map();
 let activeJob = null;
@@ -78,7 +79,7 @@ export async function openResume(job) {
 $('#generate-resume').addEventListener('click',async()=>{
   const description = $('#resume-description').value;
   if(description.length>12000){$('#resume-error').textContent='Use até 12.000 caracteres na descrição.';return;}
-  if(drafts.get(draftKey(activeJob))?.edited && !confirm('Gerar novamente substitui suas edições. Deseja continuar?'))return;
+  if(drafts.get(draftKey(activeJob))?.edited && !await confirmAction({title:'Adaptar o currículo novamente?',message:'Uma nova adaptação com IA substituirá suas edições. Se a IA falhar, seu texto será mantido.',action:'Adaptar novamente'}))return;
   controller?.abort();controller = new AbortController();
   const version=++requestVersion;
   const generationController=controller;
@@ -111,14 +112,14 @@ $('#copy-resume').addEventListener('click',async()=>{
   catch {$('#resume-text').focus();$('#resume-text').select();$('#resume-action-status').textContent='Texto selecionado. Use Copiar no menu do navegador.';}
 });
 $('#download-resume-text').addEventListener('click',()=>{
-  saveFile(new Blob([$('#resume-text').value],{type:'text/plain;charset=utf-8'}),'Curriculo_Jefferson_Adaptado.txt');
+  saveFile(new Blob([$('#resume-text').value],{type:'text/plain;charset=utf-8'}),'Curriculo_Jerfferson_de_Carvalho_Santos_Adaptado.txt');
   $('#resume-action-status').textContent='Texto baixado com as suas edições.';
 });
 $('#download-resume-pdf').addEventListener('click',async()=>{
   const button=$('#download-resume-pdf');button.disabled=true;$('#resume-error').textContent='';
   try {
     const response=await request('./api/resume/pdf',{text:$('#resume-text').value});
-    saveFile(await response.blob(),'Curriculo_Jefferson_Adaptado.pdf');
+    saveFile(await response.blob(),'Curriculo_Jerfferson_de_Carvalho_Santos_Adaptado.pdf');
     $('#resume-action-status').textContent='PDF baixado com o texto revisado.';
   } catch(error) {$('#resume-error').textContent=`${error.message} Você também pode baixar o texto.`;}
   finally {button.disabled=false;}

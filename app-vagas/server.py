@@ -18,6 +18,7 @@ FILES = {
     "/store.js": (PUBLIC / "store.js", "text/javascript; charset=utf-8"),
     "/seed.js": (PUBLIC / "seed.js", "text/javascript; charset=utf-8"),
     "/resume-ui.js": (PUBLIC / "resume-ui.js", "text/javascript; charset=utf-8"),
+    "/ui.js": (PUBLIC / "ui.js", "text/javascript; charset=utf-8"),
     "/icon.svg": (PUBLIC / "icon.svg", "image/svg+xml"),
     # Mesmo PDF do link raw do repositório, com cabeçalho para baixar em vez de abrir.
     "/curriculo.pdf": (ROOT.parent / "curriculo.pdf", "application/pdf"),
@@ -72,7 +73,7 @@ class Handler(BaseHTTPRequestHandler):
             if route == "/api/resume/pdf":
                 if not isinstance(payload, dict):
                     raise ValueError("Informe o currículo revisado.")
-                self.reply(200, make_pdf(payload.get("text")), "application/pdf", "Curriculo_Jefferson_Adaptado.pdf")
+                self.reply(200, make_pdf(payload.get("text")), "application/pdf", "Curriculo_Jerfferson_de_Carvalho_Santos_Adaptado.pdf")
             else:
                 job = validate_job(payload)
                 profile = load_profile()
@@ -113,7 +114,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'")
         if route == "/curriculo.pdf":
-            self.send_header("Content-Disposition", 'attachment; filename="Curriculo_Jefferson.pdf"')
+            self.send_header("Content-Disposition", 'attachment; filename="Curriculo_Jerfferson_de_Carvalho_Santos.pdf"')
         self.end_headers()
         if not head:
             self.wfile.write(data)

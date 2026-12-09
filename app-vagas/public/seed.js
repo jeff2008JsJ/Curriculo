@@ -9,7 +9,7 @@ export const SEED_JOBS = [
     "publicationNote": "08/12/2026",
     "url": "https://vagas.b3.com.br/job/S%C3%A3o-Paulo-8534-Analista-de-Dados-Junior-SP/1338889662/",
     "message": "Olá, equipe da B3! Sou bacharel em Sistemas de Informação e gostaria de concorrer à vaga de Analista de Dados Júnior. Na Metalfrio, reestruturei uma base de cerca de 95 mil registros e desenvolvi um painel para acompanhar envelhecimento das pendências e valores em risco. Tenho conhecimentos em SQL e uso Python em projetos de automação. Quero aplicar essa experiência com qualidade de dados e métricas ao monitoramento do mercado.",
-    "fit": "Python, SQL, indicadores e automação para monitoramento; a vaga também envolve estatística e machine learning, sem atribuir essa experiência ao candidato.",
+    "fit": "Python, SQL, indicadores e automação para monitoramento; a vaga também envolve estatística e machine learning.",
     "notes": "",
     "status": "Nova",
     "appliedAt": "",
