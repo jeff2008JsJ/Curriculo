@@ -11,6 +11,8 @@ const filters = {query:'', modality:'Todas', status:'Todos', area:'Todas', view:
 
 function notify(message) {
   clearTimeout(toastTimer);
+  // Um diálogo nativo fica na top layer: a confirmação precisa estar dentro dele.
+  ($('dialog[open]') || document.body).append($('#toast'));
   $('#toast').textContent = message;
   $('#toast').hidden = false;
   toastTimer = setTimeout(() => {$('#toast').hidden = true;}, 4500);
