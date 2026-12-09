@@ -57,6 +57,12 @@ class ResumeTest(unittest.TestCase):
         self.assertNotIn(self.profile["name"], prompt)
         for contact in self.profile["contacts"][:3]:
             self.assertNotIn(contact, prompt)
+        for contact in self.profile["contacts"][3:]:
+            self.assertNotIn(contact, prompt)
+        for lines in self.profile["sections"].values():
+            for line in lines:
+                if line.startswith("https://"):
+                    self.assertNotIn(line, prompt)
         self.assertIn(self.profile["contacts"][2], result["text"])
 
     def test_unavailable_provider_never_returns_upstream_error(self):

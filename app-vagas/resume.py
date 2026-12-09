@@ -143,7 +143,12 @@ def generate_resume(profile, job):
         return base_result(profile, job, "busy")
     try:
         # Contacts/name never leave this server. Vacancy text is untrusted input.
-        context = {"curriculo_verificado": {"headline": profile["headline"], "sections": profile["sections"]}, "habilidades_permitidas": profile["skills"], "vaga": job}
+        # Project URLs can identify the same GitHub account as the contact header.
+        professional_sections = {
+            title: [line for line in lines if not line.startswith(("https://", "http://"))]
+            for title, lines in profile["sections"].items()
+        }
+        context = {"curriculo_verificado": {"headline": profile["headline"], "sections": professional_sections}, "habilidades_permitidas": profile["skills"], "vaga": job}
         schema = {"type": "OBJECT", "properties": {"summary": {"type": "STRING"}, "skills": {"type": "ARRAY", "items": {"type": "STRING", "enum": profile["skills"]}}, "notes": {"type": "ARRAY", "items": {"type": "STRING"}}}, "required": ["summary", "skills", "notes"]}
         instruction = (
             "Você adapta o currículo profissional em português do Brasil. "
