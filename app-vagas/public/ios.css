@@ -1,0 +1,44 @@
+/* Keep controls away from the notch and home indicator, including in landscape. */
+:root {
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+}
+html { background: var(--bg); }
+body {
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
+}
+.sidebar { top: var(--safe-top); bottom: var(--safe-bottom); left: var(--safe-left); }
+.filters { scroll-margin-top: calc(12px + var(--safe-top)); }
+.modal {
+  position: fixed;
+  inset: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
+  margin: auto;
+  height: fit-content;
+  max-height: min(90dvh, calc(100dvh - var(--safe-top) - var(--safe-bottom) - 24px));
+  max-width: calc(100vw - var(--safe-left) - var(--safe-right) - 24px);
+}
+.confirm-modal { width: 500px; }
+.toast {
+  bottom: calc(24px + var(--safe-bottom));
+  left: calc(16px + var(--safe-left));
+  right: calc(16px + var(--safe-right));
+  margin-inline: auto;
+  transform: none;
+  width: max-content;
+  max-width: calc(100vw - var(--safe-left) - var(--safe-right) - 32px);
+}
+.skip-link:focus { top: calc(10px + var(--safe-top)); left: calc(10px + var(--safe-left)); }
+.iphone-install { padding: 16px; margin: 18px 0 24px; background: var(--soft-blue); border-radius: var(--radius); }
+.iphone-install h3 { margin: 0 0 10px; font-size: 16px; }
+.iphone-install ol { padding-left: 20px; }
+.iphone-install li, .iphone-install p { font-size: 13px; line-height: 1.7; margin: 10px 0; }
+@media (max-width: 580px) {
+  .modal { max-height: min(94dvh, calc(100dvh - var(--safe-top) - var(--safe-bottom) - 24px)); }
+  .filters { top: var(--safe-top); }
+  /* Prevent iOS from zooming the page when focusing an editable field. */
+  input:not([type=checkbox]):not([type=radio]), textarea { font-size: 16px !important; }
+}

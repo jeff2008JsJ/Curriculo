@@ -1,0 +1,7 @@
+.git
+.github
+app-vagas/.venv
+app-vagas/tests
+**/__pycache__
+.env
+.env.*

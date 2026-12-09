@@ -1,0 +1,16 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "buildCommand": "",
+  "outputDirectory": "app-vagas/public",
+  "functions": {
+    "api/index.py": {
+      "maxDuration": 60,
+      "includeFiles": "{index.html,curriculo.pdf,app-vagas/server.py,app-vagas/resume.py,app-vagas/public/**}",
+      "excludeFiles": "{app-vagas/.venv/**,app-vagas/tests/**,**/__pycache__/**,.github/**}"
+    }
+  },
+  "routes": [
+    {"src": "/(.*)", "dest": "/api/index.py"}
+  ]
+}

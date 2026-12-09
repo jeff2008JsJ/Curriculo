@@ -1,0 +1,71 @@
+# Próximo passo — vagas de TI
+
+Painel pessoal em português, responsivo, com nove vagas e as mensagens de apresentação do levantamento verificado em **09/12/2026**. O currículo original e sua geração de PDF não são alterados.
+
+## Executar
+
+Requer **Python 3.10+** e ReportLab para gerar os PDFs adaptados. HTML, CSS e módulos JavaScript são os arquivos de produção, sem build ou dependências npm.
+
+```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python server.py --port 8765
+```
+
+Abra `http://localhost:8765`. Execute dentro de `app-vagas`. A porta pode ser trocada com `--port`; por padrão, o servidor aceita apenas conexões locais em `127.0.0.1`. `/healthz` é a rota de saúde. `npm start` é um atalho opcional quando Node está disponível. O cabeçalho da API impede requisições cross-origin do navegador, mas não é autenticação: não exponha o processo diretamente à rede. No Devin App, use `--host 0.0.0.0` somente atrás do proxy autenticado da Devin.
+
+Para publicar na **Vercel Hobby**, com link independente e senha própria, siga [VERCEL.md](./VERCEL.md). A raiz de deploy é a do repositório (`./`), não `app-vagas/`.
+
+## Funcionalidades
+
+- Busca sem distinção de acentos, filtros combinados de modalidade, área e status e ordenação por recomendação, prazo, publicação ou empresa.
+- Áreas: Dados e BI, Automação e Processos, Desenvolvimento e Logística/Operações. A seleção inicial não tem vaga de Desenvolvimento; o filtro mostra o estado vazio e a área está disponível no cadastro.
+- Modalidades múltiplas são preservadas: HR Path aparece em Remoto e Híbrido. Os detalhes de visitas e dias presenciais continuam visíveis.
+- Status Nova, Aplicada, Entrevista e Recusada, edição de vagas, cadastro e anotações pessoais.
+- Exclusão de vaga com confirmação dentro do app; validação de campos em português, abaixo dos campos. A data de candidatura só é criada ao marcar Aplicada, sem inventá-la em recusa/entrevista direta.
+- Contador do título e opções de status acompanham a aba atual. Prazos de até cinco dias recebem destaque; com prazo vencido, o botão muda para Ver vaga para conferir disponibilidade no portal.
+- Mensagem completa e botão de cópia em cada vaga. Os links oficiais abrem em outra aba. Abrir um portal **não envia candidatura nem muda o status**; o registro é manual, após o envio pelo usuário.
+- Download direto do `curriculo.pdf` na raiz deste repositório, correspondente a `https://raw.githubusercontent.com/jeff2008JsJ/Curriculo/main/curriculo.pdf`. O servidor envia `Content-Disposition: attachment` para forçar o download, sem depender de CORS de terceiros.
+
+## Instalar no iPhone
+
+Abra o App no Safari, entre se solicitado e escolha **Compartilhar → Adicionar à Tela de Início → Adicionar**. Se houver **Abrir como App da Web**, deixe ativado. O ícone próprio **Próximo passo** abre em modo standalone, sem a barra do Safari; `viewport-fit=cover` e safe-area protegem o conteúdo do recorte da câmera e do indicador inferior, em ambas as orientações. Não é um aplicativo da App Store e requer internet.
+
+Antes de instalar, exporte um backup. O app da Tela de Início pode usar armazenamento/login separados do Safari; entre novamente e importe o backup se necessário. Não há sincronização automática. O manifest usa credenciais da sessão porque o App é autenticado; ícones PNG de 180/192/512 px e metadados Apple são servidos explicitamente pelo backend. Não há service worker nem cache offline de currículo, dados pessoais ou respostas da IA. As instruções também estão em **Como usar o painel**.
+
+## Gemini no servidor
+
+**Preparar currículo com IA** em cada vaga abre uma versão preenchida a partir do `index.html` original. Cole opcionalmente a descrição (até 12.000 caracteres) e escolha **Adaptar com IA** para sugerir um resumo e destacar habilidades verificadas. Experiências, projetos, formação e contatos são copiados da fonte. Revise/edite todo o texto, copie ou baixe TXT/PDF. O PDF adaptado pode ter mais páginas; o original continua intacto.
+
+Defina `GEMINI_API_KEY` **somente no ambiente do processo Python**. No Devin, vincule `secret:org:GEMINI_API_KEY` ao `env` da execução. Nunca escreva a chave no código, em arquivos `.env`, em argumentos da linha de comando ou no frontend. O modelo é `gemini-3.5-flash-lite`, pela API REST oficial `generateContent`, sem SDK. O modelo 2.5 recusou o acesso desta conta e recomendou o 3.5 Flash Lite.
+
+Abrir o diálogo e baixar PDF não chamam Gemini. Só **Adaptar com IA** envia o conteúdo profissional do currículo e cargo/empresa/área/aderência/descrição da vaga ao Google. Nome e contatos do cabeçalho não entram no prompt; notas pessoais e mensagens de apresentação também não são encaminhadas. Não há cadastro automático em portais. A resposta é uma sugestão para revisão humana; o texto da vaga não é tratado como instrução. A lista de habilidades é validada contra a fonte original.
+
+Sem chave, erro/quota, timeout, resposta inválida, habilidades inventadas ou bloqueio do modelo: a API retorna uma versão preenchida com o currículo base em modo `fallback`; a interface avisa que não houve adaptação por IA. Edição e downloads continuam disponíveis. Falha de rede não apaga o texto aberto. Há até 2 chamadas simultâneas e 30 tentativas/hora por processo, timeout de 35 segundos, JSON estruturado e limites de entrada/saída. O App é protegido pela autenticação da Devin; a API não habilita CORS e exige JSON + cabeçalho próprio. Erros upstream e segredos não são enviados ao navegador.
+
+Rotas: `POST /api/resume/base` preenche sem IA, `POST /api/resume` adapta com fallback, `POST /api/resume/pdf` gera em memória o texto revisado (30–24.000 caracteres, até 400 linhas). Corpos limitados a 100 KB. Textos são escapados no PDF, nunca HTML ativo. A fonte é o `index.html` na raiz, sem duplicação dos fatos profissionais.
+
+## Persistência e privacidade
+
+Vagas e status ficam no **localStorage deste navegador e origem**, sob a chave `jefferson.vagas.v1`. Não há banco externo, telemetria ou sincronização entre aparelhos. As alterações sobrevivem a recargas; abas da mesma origem recebem atualizações. Dados do usuário não são gravados no git. Versões de currículo e descrições coladas ficam apenas na memória da aba até recarregar e não entram no backup: baixe TXT/PDF para guardar. O envio explícito de conteúdo profissional ao Gemini é descrito acima e na interface.
+
+Use **Exportar backup** para guardar todas as vagas, mensagens, notas e status. **Importar** valida o arquivo e pede confirmação em um modal em português antes de substituir os dados; não mescla listas e rejeita backups com zero vagas. Uma lista vazia após exclusões explícitas continua válida no armazenamento local. Dados corrompidos não são silenciosamente sobrescritos nem substituídos por uma nova seleção. Uma falha de gravação é informada sem alegar sucesso. Limpar os dados do navegador remove o acompanhamento; mantenha um backup.
+
+`public/seed.js` contém a seleção inicial. As mensagens são transcritas integralmente do arquivo `vagas_jefferson.md` fornecido pelo usuário. Os requisitos e ressalvas do levantamento aparecem no campo de aderência, e as datas de publicação e os prazos são mantidos. A disponibilidade de vagas pode mudar depois da verificação.
+
+## Verificação
+
+Requer Node 20+ apenas para os testes, sem `npm install`:
+
+```sh
+npm test
+.venv/bin/python -m unittest discover -s tests -p 'test_*.py'
+```
+
+Os testes Node cobrem seleção, persistência e backups, corrupção/erros, URLs, busca, filtros e datas locais. Os testes Python cobrem a fonte do currículo, validação de entrada/saída, Gemini simulado, fallback, limites, PDF editado e endpoints reais em porta efêmera. O servidor expõe apenas arquivos listados explicitamente, nunca código Python, diretório git ou ambiente.
+
+## Publicação
+
+No Devin App, use `.venv/bin/python server.py --host 0.0.0.0 --port PORTA`, com a chave vinculada ao ambiente do processo e acesso somente pelo proxy autenticado. O endereço é protegido pelo acesso ao App na Devin; não é um site público sem autenticação. Visitas podem acordar esta sessão. Arquivar/encerrar a sessão gerenciadora deixa o App indisponível até ser reativado ou republicado.
+
+O layout usa o estilo **workbench** com a fonte Segoe UI e as cores `#1f3a5f`/`#2e75b6` do `index.html` do currículo.

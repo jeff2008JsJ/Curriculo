@@ -1,0 +1,18 @@
+// One in-app Portuguese confirmation, shared by destructive and replacement actions.
+const confirmation=document.createElement('dialog');
+confirmation.id='confirm-dialog';confirmation.className='modal confirm-modal';
+confirmation.setAttribute('aria-labelledby','confirm-title');
+confirmation.innerHTML='<form method="dialog"><h2 id="confirm-title"></h2><p id="confirm-message" class="modal-intro"></p><div class="modal-actions"><button class="button secondary" value="cancel" autofocus>Cancelar</button><button id="confirm-accept" class="button primary" value="confirm">Confirmar</button></div></form>';
+document.body.append(confirmation);
+export function confirmAction({title, message, action='Confirmar'}) {
+  const dialog=document.querySelector('#confirm-dialog');
+  if(dialog.open)return Promise.resolve(false);
+  document.querySelector('#confirm-title').textContent=title;
+  document.querySelector('#confirm-message').textContent=message;
+  document.querySelector('#confirm-accept').textContent=action;
+  dialog.returnValue='cancel';
+  return new Promise(resolve=>{
+    dialog.addEventListener('close',()=>resolve(dialog.returnValue==='confirm'),{once:true});
+    dialog.showModal();
+  });
+}
