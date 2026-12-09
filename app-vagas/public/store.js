@@ -59,31 +59,44 @@ export function validateJobs(input) {
       skills: Array.isArray(job.skills) ? job.skills.slice(0, 12).map(s => field(s, 50)).filter(Boolean) : [],
       publishedOn: date(job.publishedOn), deadline: date(job.deadline), verifiedOn: date(job.verifiedOn),
       publicationNote: field(job.publicationNote, 500), area: AREAS.includes(job.area) ? job.area : 'Dados e BI', featured: job.featured === true,
-      appliedAt, updatedAt: field(job.updatedAt, 50)
+      appliedAt, updatedAt: field(job.updatedAt, 50),
+      source: ['Remotive','Jobicy'].includes(job.source) ? job.source : ''
     };
   });
 }
 
-export function parseBackup(raw, {allowEmpty=false}={}) {
+export function parseBackupState(raw, {allowEmpty=false}={}) {
   const data = JSON.parse(raw);
   if (!data || data.version !== 1) throw new Error('Formato de backup não reconhecido.');
   const jobs=validateJobs(data.jobs);
   if(!allowEmpty && !jobs.length)throw new Error('O backup está vazio (0 vagas). Suas vagas não foram alteradas.');
-  return jobs;
+  const dismissedFeedKeys=data.dismissedFeedKeys ?? [];
+  if(!Array.isArray(dismissedFeedKeys) || dismissedFeedKeys.length>10000 || dismissedFeedKeys.some(key=>typeof key!=='string' || key.length>2000))throw new Error('Histórico de exclusões inválido.');
+  return {jobs,dismissedFeedKeys:[...new Set(dismissedFeedKeys)]};
+}
+
+export function parseBackup(raw, options={}) {
+  return parseBackupState(raw,options).jobs;
+}
+
+export function loadState(storage, seed) {
+  const raw=storage.getItem(STORAGE_KEY);
+  return raw===null ? {jobs:validateJobs(seed),dismissedFeedKeys:[]} : parseBackupState(raw,{allowEmpty:true});
 }
 
 export function loadJobs(storage, seed) {
-  const raw = storage.getItem(STORAGE_KEY);
-  return raw === null ? validateJobs(seed) : parseBackup(raw,{allowEmpty:true});
+  return loadState(storage,seed).jobs;
 }
 
-export function serializeJobs(jobs) {
-  return JSON.stringify({version: 1, exportedAt: new Date().toISOString(), jobs: validateJobs(jobs)}, null, 2);
+export function serializeJobs(jobs, {dismissedFeedKeys=[]}={}) {
+  const state={version:1,exportedAt:new Date().toISOString(),jobs:validateJobs(jobs),dismissedFeedKeys};
+  parseBackupState(JSON.stringify(state),{allowEmpty:true});
+  return JSON.stringify(state,null,2);
 }
 
-export function saveJobs(storage, jobs) {
+export function saveJobs(storage, jobs, metadata={}) {
   const checked = validateJobs(jobs);
-  storage.setItem(STORAGE_KEY, serializeJobs(checked));
+  storage.setItem(STORAGE_KEY, serializeJobs(checked,metadata));
   return checked;
 }
 
