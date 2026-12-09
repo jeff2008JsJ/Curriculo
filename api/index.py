@@ -4,4 +4,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "app-vagas"))
 
-from server import Handler as handler
+from server import Handler
+
+
+class handler(Handler):
+    """Explicit entrypoint recognized by Vercel's static Python analysis."""
