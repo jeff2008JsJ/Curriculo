@@ -34,6 +34,9 @@ export function validateJobs(input) {
     if (appliedAt && (!/^\d{4}-\d{2}-\d{2}T/.test(appliedAt) || !Number.isFinite(Date.parse(appliedAt)))) {
       throw new Error('Data de candidatura inválida no backup.');
     }
+    if (Array.isArray(job.skills) && (job.skills.length > 12 || job.skills.some(s => typeof s !== 'string' || s.trim().length > 50))) {
+      throw new Error('Use até 12 habilidades, com até 50 caracteres cada.');
+    }
     return {
       id, company, title, url, modalities, status: job.status,
       location: field(job.location, 300), message: field(job.message), fit: field(job.fit), notes: field(job.notes),

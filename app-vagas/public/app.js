@@ -155,7 +155,12 @@ $('#job-form').addEventListener('submit',event=>{
     $('#form-error').textContent='Esta vaga foi alterada em outra aba. Feche e reabra o cadastro para editar a versão atual, sem perder as alterações já salvas.';
     return;
   }
-  const job = {...previous,id:editId||crypto.randomUUID(),modalities,updatedAt:new Date().toISOString(),skills:form.get('skills').split(',').map(s=>s.trim()).filter(Boolean)};
+  const skills = form.get('skills').split(',').map(s=>s.trim()).filter(Boolean);
+  if (skills.length > 12 || skills.some(s=>s.length>50)) {
+    $('#form-error').textContent='Use até 12 habilidades, com até 50 caracteres cada. Nenhuma alteração foi salva.';
+    return;
+  }
+  const job = {...previous,id:editId||crypto.randomUUID(),modalities,updatedAt:new Date().toISOString(),skills};
   for(const key of ['company','title','url','area','status','location','publishedOn','deadline','fit','message','notes'])job[key]=form.get(key).trim();
   job.appliedAt=job.status==='Nova'?'':(previous?.appliedAt||new Date().toISOString());
   if(commit(editId?jobs.map(j=>j.id===editId?job:j):[job,...jobs])){

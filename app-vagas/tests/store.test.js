@@ -66,3 +66,10 @@ test('backup rejeita URLs ativas, dados incompletos e IDs repetidos',()=>{
   assert.throws(()=>validateJobs([{...SEED_JOBS[0],modalities:[]}]));
   assert.throws(()=>validateJobs([SEED_JOBS[0],SEED_JOBS[0]]));
 });
+
+test('habilidades acima dos limites são rejeitadas sem descartar conteúdo silenciosamente',()=>{
+  assert.throws(()=>validateJobs([{...SEED_JOBS[0],skills:Array(13).fill('SQL')}]));
+  assert.throws(()=>validateJobs([{...SEED_JOBS[0],skills:['x'.repeat(51)]}]));
+  const skills=Array(12).fill('x'.repeat(50));
+  assert.deepEqual(validateJobs([{...SEED_JOBS[0],skills}])[0].skills,skills);
+});
