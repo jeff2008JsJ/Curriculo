@@ -30,8 +30,10 @@ Para publicar na **Vercel Hobby**, com link independente e senha própria, siga 
 - Status Nova, Aplicada, Entrevista e Recusada, edição de vagas, cadastro e anotações pessoais. O resumo “Oportunidades salvas” permite ver todos os status; os outros resumos abrem a aba compatível.
 - Exclusão de vaga com confirmação dentro do app; validação de campos em português, abaixo dos campos. A data de candidatura só é criada ao marcar Aplicada, sem inventá-la em recusa/entrevista direta.
 - Contador do título e opções de status acompanham a aba atual. Prazos de até cinco dias recebem destaque; com prazo vencido, o botão muda para Ver vaga para conferir disponibilidade no portal.
-- Mensagem completa e botão de cópia em cada vaga. Os links oficiais abrem em outra aba. Abrir um portal **não envia candidatura nem muda o status**; o registro é manual, após o envio pelo usuário.
+- Mensagem completa e botão de cópia em cada vaga. Os links oficiais abrem em outra aba; o envio da candidatura continua sendo feito pelo usuário no portal da empresa.
 - Download direto do `curriculo.pdf` na raiz deste repositório, correspondente a `https://raw.githubusercontent.com/jeff2008JsJ/Curriculo/main/curriculo.pdf`. O servidor envia `Content-Disposition: attachment` para forçar o download, sem depender de CORS de terceiros.
+
+Ao clicar em **Atualizar vagas**, o painel mostra uma confirmação visível mesmo quando não há novidades ou a consulta recente é reutilizada. O resultado informa quantas vagas foram adicionadas, o horário da consulta e quando houve cache (até seis horas, para respeitar as fontes). Zero vagas novas não significa falha: oportunidades já salvas não são duplicadas. Falhas também aparecem no aviso, sem apagar vagas, status ou notas. A busca automática ao abrir não dispara esse aviso flutuante.
 
 ## Instalar no iPhone
 
