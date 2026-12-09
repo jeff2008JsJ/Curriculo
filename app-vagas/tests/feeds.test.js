@@ -27,6 +27,21 @@ test('repeat refresh and cross-provider duplicates never multiply the same compa
   assert.equal(mergeFeedJobs([{...feed,id:'manual-1',source:''}],duplicates).added,0);
 });
 
+test('editing an application link preserves the original provider listing through storage and backup',()=>{
+  for(const original of [feed,{...feed,id:'feed-jobicy-2',source:'Jobicy',url:'https://jobicy.com/jobs/2'}]) {
+    const disk=storage();
+    const [job]=mergeFeedJobs([], [original]).jobs;
+    const edited={...job,url:'https://company.example/apply',notes:'Portal direto'};
+    saveJobs(disk,[edited]);
+    const restored=parseBackupState(serializeJobs(loadState(disk,[]).jobs)).jobs[0];
+    assert.equal(restored.url,edited.url);
+    assert.equal(restored.sourceUrl,original.url);
+    assert.equal(restored.notes,edited.notes);
+    const [invalid]=validateJobs([{...edited,sourceUrl:'https://evil.example/fake-source'}]);
+    assert.equal(invalid.sourceUrl,'');
+  }
+});
+
 test('deleted items do not return after reload or backup restore; old backups remain compatible',()=>{
   const disk=storage();
   saveJobs(disk,SEED_JOBS,{dismissedFeedKeys:feedKeys(feed)});

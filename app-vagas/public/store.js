@@ -53,6 +53,10 @@ export function validateJobs(input) {
     if (Array.isArray(job.skills) && (job.skills.length > 12 || job.skills.some(s => typeof s !== 'string' || s.trim().length > 50))) {
       throw new Error('Use até 12 habilidades, com até 50 caracteres cada.');
     }
+    const source=['Remotive','Jobicy'].includes(job.source) ? job.source : '';
+    // Preserve the original listing when the editable application URL changes.
+    const candidate=safeUrl(job.sourceUrl || url);
+    const sourceUrl=source && candidate && new URL(candidate).protocol==='https:' && new URL(candidate).hostname===`${source.toLowerCase()}.com` ? candidate : '';
     return {
       id, company, title, url, modalities, status: job.status,
       location: field(job.location, 300), message: field(job.message), fit: field(job.fit).replace(', sem atribuir essa experiência ao candidato.', '.'), notes: field(job.notes),
@@ -60,7 +64,7 @@ export function validateJobs(input) {
       publishedOn: date(job.publishedOn), deadline: date(job.deadline), verifiedOn: date(job.verifiedOn),
       publicationNote: field(job.publicationNote, 500), area: AREAS.includes(job.area) ? job.area : 'Dados e BI', featured: job.featured === true,
       appliedAt, updatedAt: field(job.updatedAt, 50),
-      source: ['Remotive','Jobicy'].includes(job.source) ? job.source : ''
+      source, sourceUrl
     };
   });
 }

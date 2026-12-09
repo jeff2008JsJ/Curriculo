@@ -66,12 +66,13 @@ function card(job) {
   const soon = days!==null && days>=0 && days<=5;
   const deadlineText=expired?'Prazo encerrado em':days===0?'Último dia ·':days===1?'Encerra amanhã ·':soon?`Faltam ${days} dias ·`:'Até';
   const deadline = job.deadline ? `<span class="deadline ${expired?'expired':soon?'soon':''}">${deadlineText} ${dateLabel(job.deadline)}</span>` : '';
+  const attribution=job.sourceUrl?`<a href="${escape(safeUrl(job.sourceUrl))}" target="_blank" rel="noopener noreferrer">${escape(job.source)}</a>`:escape(job.source);
   return `<article class="job-card" data-job="${escape(job.id)}" aria-labelledby="title-${escape(job.id)}">
     <div class="card-main"><div class="company-line"><span class="company-mark" aria-hidden="true">${escape(initials)}</span><span class="company-name">${escape(job.company)}</span><div class="card-options">${job.featured?'<span class="recommendation">Boa conexão com seu perfil</span>':''}<button class="icon-button edit-button" data-action="edit" title="Editar vaga" aria-label="Editar vaga de ${escape(job.company)}">✎</button></div></div>
     <h3 id="title-${escape(job.id)}">${escape(job.title)}</h3>
     <div class="job-location">${escape(job.location || job.modalities.join(' / '))}</div>
     <div class="job-tags">${job.modalities.map(m=>`<span class="tag modality">${escape(m)}</span>`).join('')}${job.skills.slice(0,4).map(s=>`<span class="tag">${escape(s)}</span>`).join('')}</div>
-    <p class="area-label">${escape(job.area)}${job.source?` · Fonte: <a href="${escape(safeUrl(job.url))}" target="_blank" rel="noopener noreferrer">${escape(job.source)}</a>`:''}</p><p class="fit-text">${escape(job.fit || 'Uma nova oportunidade para explorar. Edite a vaga para incluir seus pontos de conexão.')}</p>
+    <p class="area-label">${escape(job.area)}${job.source?` · Fonte: ${attribution}`:''}</p><p class="fit-text">${escape(job.fit || 'Uma nova oportunidade para explorar. Edite a vaga para incluir seus pontos de conexão.')}</p>
     ${job.notes?`<details class="inline-note"><summary>Suas anotações</summary><p>${escape(job.notes)}</p></details>`:''}
     <div class="card-dates">${job.publishedOn?`<span title="${escape(job.publicationNote || '')}">Publicada em ${dateLabel(job.publishedOn)} ${escape(job.publishedOn.slice(0,4))}</span>`:`<span>${job.source?'Encontrada automaticamente':'Adicionada por você'}</span>`}${deadline}${job.appliedAt?`<span>Candidatura registrada em ${dateLabel(localDateFromTimestamp(job.appliedAt))}</span>`:''}</div></div>
     <div class="card-message-actions">${job.message?'<button class="text-button" data-action="message">Ver mensagem de apresentação</button><button class="text-button copy-button" data-action="copy"><span aria-hidden="true">▣</span> Copiar mensagem</button>':'<span class="no-message">Adicione uma mensagem personalizada.</span><button class="text-button" data-action="edit">Escrever mensagem</button>'}</div>
