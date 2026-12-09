@@ -40,6 +40,14 @@ test('falha de armazenamento é sinalizada, sem simular sucesso',()=>{
   assert.throws(()=>saveJobs({setItem:()=>{throw new Error('QuotaExceededError');}},SEED_JOBS));
 });
 
+test('backup com data de candidatura inválida é rejeitado antes de substituir os dados',()=>{
+  const disk=storage();saveJobs(disk,SEED_JOBS);const original=disk.getItem(STORAGE_KEY);
+  for(const appliedAt of ['nao-e-data','2026-99-99T00:00:00Z','2026-12-09Tinválido']) {
+    assert.throws(()=>saveJobs(disk,[{...SEED_JOBS[0],appliedAt}]));
+    assert.equal(disk.getItem(STORAGE_KEY),original);
+  }
+});
+
 test('busca ignora acentos, combina filtros e inclui vaga com modalidades múltiplas',()=>{
   assert.equal(filterJobs(SEED_JOBS,{query:'automacao',modality:'Remoto',area:'Automação e Processos'})[0].company,'Caju');
   assert.equal(filterJobs(SEED_JOBS,{modality:'Remoto'}).length,3);

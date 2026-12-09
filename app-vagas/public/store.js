@@ -30,13 +30,17 @@ export function validateJobs(input) {
     }
     ids.add(id);
     const date = value => /^\d{4}-\d{2}-\d{2}$/.test(value || '') && !Number.isNaN(Date.parse(value)) ? value : '';
+    const appliedAt = field(job.appliedAt, 50);
+    if (appliedAt && (!/^\d{4}-\d{2}-\d{2}T/.test(appliedAt) || !Number.isFinite(Date.parse(appliedAt)))) {
+      throw new Error('Data de candidatura inválida no backup.');
+    }
     return {
       id, company, title, url, modalities, status: job.status,
       location: field(job.location, 300), message: field(job.message), fit: field(job.fit), notes: field(job.notes),
       skills: Array.isArray(job.skills) ? job.skills.slice(0, 12).map(s => field(s, 50)).filter(Boolean) : [],
       publishedOn: date(job.publishedOn), deadline: date(job.deadline), verifiedOn: date(job.verifiedOn),
       publicationNote: field(job.publicationNote, 500), area: AREAS.includes(job.area) ? job.area : 'Dados e BI', featured: job.featured === true,
-      appliedAt: field(job.appliedAt, 50), updatedAt: field(job.updatedAt, 50)
+      appliedAt, updatedAt: field(job.updatedAt, 50)
     };
   });
 }
