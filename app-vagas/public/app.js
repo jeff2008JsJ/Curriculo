@@ -293,15 +293,16 @@ window.addEventListener('storage',event=>{
 });
 render();
 
-async function refreshJobs() {
+async function refreshJobs({manual=false}={}) {
   if(refreshing)return;
   const button=$('#refresh-jobs'),state=$('#feed-state');
-  if(storageError){state.textContent='A busca está pausada até recuperar o armazenamento. Seus dados não serão sobrescritos.';return;}
+  const report=message=>{state.textContent=message;if(manual)notify(message);};
+  if(storageError){report('A busca está pausada até recuperar o armazenamento. Seus dados não serão sobrescritos.');return;}
   refreshing=true;button.disabled=true;button.textContent='Consultando fontes…';state.textContent='Buscando oportunidades nas fontes públicas…';
   const revision=storageRevision;
   try {
     const result=await requestFeeds(localStorage);
-    if(revision!==storageRevision || storageError){state.textContent='Sua lista mudou durante a consulta. Atualize novamente para usar a versão atual.';return;}
+    if(revision!==storageRevision || storageError){report('Sua lista mudou durante a consulta. Atualize novamente para usar a versão atual.');return;}
     // Read again at completion: edits/status changes made while waiting win.
     const current=loadState(localStorage,SEED_JOBS);
     const merged=mergeFeedJobs(current.jobs,result.jobs,current.dismissedFeedKeys);
@@ -309,9 +310,12 @@ async function refreshJobs() {
     const failed=result.sources.filter(source=>!source.ok).map(source=>source.name);
     const checked=new Date(result.checkedAt);
     const when=Number.isFinite(checked.getTime())?checked.toLocaleString('pt-BR'):'';
-    state.textContent=`${merged.added} nova(s) vaga(s) adicionada(s). ${result.localCache?'Última consulta':'Consulta'}${when?' em '+when:''}.${failed.length?' Fonte indisponível: '+failed.join(', ')+'.':''}${merged.limited?' Limite de 2.000 vagas atingido; exporte um backup e libere espaço.':''}`;
-  }catch{state.textContent='Não foi possível atualizar as vagas. Seus dados anteriores foram mantidos. Confira a conexão e tente novamente.';}
+    const summary=merged.added?`${merged.added===1?'1 nova vaga adicionada':merged.added+' novas vagas adicionadas'}. Veja a aba Novas vagas.`:'Nenhuma vaga nova encontrada. Suas vagas salvas foram mantidas.';
+    const cached=result.localCache || result.sources.some(source=>source.cached);
+    const consultation=cached?`Consulta${when?' de '+when:''} reaproveitada: os resultados ficam em cache por até 6 horas.`:`Fontes consultadas${when?' em '+when:''}.`;
+    report(`${manual?'Verificação concluída. ':''}${summary} ${consultation}${failed.length?' Fonte indisponível: '+failed.join(', ')+'.':''}${merged.limited?' Limite de 2.000 vagas atingido; exporte um backup e libere espaço.':''}`);
+  }catch{report('Não foi possível atualizar as vagas. Seus dados anteriores foram mantidos. Confira a conexão e tente novamente.');}
   finally{refreshing=false;button.disabled=false;button.textContent='Atualizar vagas';}
 }
-$('#refresh-jobs').addEventListener('click',refreshJobs);
+$('#refresh-jobs').addEventListener('click',()=>refreshJobs({manual:true}));
 refreshJobs();
