@@ -7,6 +7,7 @@ import unittest
 from http.client import HTTPConnection
 from http.server import ThreadingHTTPServer
 from unittest.mock import patch
+from concurrent.futures import ThreadPoolExecutor
 
 import jobfeeds
 from server import Handler
@@ -87,6 +88,24 @@ class FeedTest(unittest.TestCase):
             result = jobfeeds.discover_jobs()
             self.assertTrue(all(s["ok"] for s in result["sources"]))
             self.assertEqual(result["jobs"], [])
+
+    def test_concurrent_requests_share_success_and_expire_after_six_hours(self):
+        with patch("jobfeeds.time.time", return_value=1000), patch("jobfeeds.fetch_source", return_value=[]) as upstream:
+            with ThreadPoolExecutor(max_workers=4) as callers:
+                results = list(callers.map(lambda _: jobfeeds.source_result("Remotive"), range(4)))
+            upstream.assert_called_once_with("Remotive")
+            self.assertEqual(sum(not result["cached"] for result in results), 1)
+            self.assertEqual(len({result["checkedAt"] for result in results}), 1)
+        with patch("jobfeeds.time.time", return_value=1000 + jobfeeds.CACHE_SECONDS), patch("jobfeeds.fetch_source", return_value=[]) as upstream:
+            self.assertFalse(jobfeeds.source_result("Remotive")["cached"])
+            upstream.assert_called_once()
+
+    def test_failed_source_can_retry_after_short_cooldown(self):
+        with patch("jobfeeds.time.time", return_value=1000), patch("jobfeeds.fetch_source", side_effect=OSError("offline")):
+            self.assertFalse(jobfeeds.source_result("Jobicy")["ok"])
+        with patch("jobfeeds.time.time", return_value=1060), patch("jobfeeds.fetch_source", return_value=[]) as upstream:
+            self.assertTrue(jobfeeds.source_result("Jobicy")["ok"])
+            upstream.assert_called_once()
 
 
 class FeedApiTest(unittest.TestCase):

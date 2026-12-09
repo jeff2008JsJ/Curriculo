@@ -60,6 +60,16 @@ test('cache reuses successful responses for six hours, then fetches again',async
   assert.equal(calls,2);
 });
 
+test('a warm server response does not extend the browser cache beyond six hours from the source check',async()=>{
+  const disk=storage();let calls=0;
+  const checkedAt=Date.parse(payload.checkedAt),hour=60*60*1000;
+  const fetcher=async()=>{calls++;return {ok:true,json:async()=>payload};};
+  await requestFeeds(disk,fetcher,checkedAt+5*hour);
+  assert.equal((await requestFeeds(disk,fetcher,checkedAt+5.5*hour)).localCache,true);
+  await requestFeeds(disk,fetcher,checkedAt+6*hour);
+  assert.equal(calls,2);
+});
+
 test('network errors, invalid JSON and total provider failure leave persisted applications untouched',async()=>{
   const disk=storage();saveJobs(disk,SEED_JOBS);
   const before=JSON.stringify(loadState(disk,[]));
