@@ -1,7 +1,8 @@
 import {SEED_JOBS} from './seed.js';
 import {openResume} from './resume-ui.js';
 import {confirmAction} from './ui.js';
-import {STORAGE_KEY, STATUSES, loadJobs, saveJobs, serializeJobs, parseBackup, filterJobs, safeUrl, localDateFromTimestamp, applicationDateForStatus, deadlineDays} from './store.js';
+import {STORAGE_KEY, STATUSES, loadState, saveJobs, serializeJobs, parseBackupState, filterJobs, safeUrl, localDateFromTimestamp, applicationDateForStatus, deadlineDays} from './store.js';
+import {feedKeys, mergeFeedJobs, requestFeeds} from './feeds.js';
 
 const $ = selector => document.querySelector(selector);
 const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -9,6 +10,7 @@ const statusClass = status => ({Nova:'nova',Aplicada:'aplicada',Entrevista:'entr
 const dateLabel = value => value ? new Intl.DateTimeFormat('pt-BR', {day:'2-digit',month:'short'}).format(new Date(value+'T12:00:00')).replace('.', '') : '';
 const today = () => {const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;};
 let jobs = [], editId = null, messageId = null, storageError = false, toastTimer;
+let dismissedFeedKeys=[], refreshing=false, storageRevision=0;
 const filters = {query:'', modality:'Todas', status:'Todos', area:'Todas', view:'all'};
 $('#job-form').noValidate=true;
 document.querySelectorAll('a[href="./curriculo.pdf"]').forEach(link=>link.download='Curriculo_Jerfferson_de_Carvalho_Santos.pdf');
@@ -30,20 +32,21 @@ function warnStorage(message) {
   $('#save-indicator').textContent = 'Atenção: alterações não salvas';
 }
 
-try { jobs = loadJobs(localStorage, SEED_JOBS); }
+try { ({jobs,dismissedFeedKeys} = loadState(localStorage, SEED_JOBS)); }
 catch {
   jobs = structuredClone(SEED_JOBS);
   warnStorage('Não foi possível ler seus dados salvos. Eles não foram sobrescritos. Exporte o backup para recuperá-los e importe uma cópia válida. Se o navegador bloquear o armazenamento, permita-o para salvar alterações.');
 }
 
-function commit(nextJobs, {recover = false} = {}) {
+function commit(nextJobs, {recover = false, dismissed = dismissedFeedKeys} = {}) {
   if (storageError && !recover) {
     notify('Armazenamento indisponível. Exporte seus dados antes de importar um backup válido.');
     render();
     return false;
   }
   try {
-    jobs = saveJobs(localStorage, nextJobs);
+    jobs = saveJobs(localStorage, nextJobs,{dismissedFeedKeys:dismissed});
+    dismissedFeedKeys=dismissed;
     storageError = false;
     $('#storage-warning').hidden = true;
     $('#save-indicator').innerHTML = '<span class="status-dot entrevista"></span> Salvo neste navegador';
@@ -63,14 +66,15 @@ function card(job) {
   const soon = days!==null && days>=0 && days<=5;
   const deadlineText=expired?'Prazo encerrado em':days===0?'Último dia ·':days===1?'Encerra amanhã ·':soon?`Faltam ${days} dias ·`:'Até';
   const deadline = job.deadline ? `<span class="deadline ${expired?'expired':soon?'soon':''}">${deadlineText} ${dateLabel(job.deadline)}</span>` : '';
+  const attribution=job.sourceUrl?`<a href="${escape(safeUrl(job.sourceUrl))}" target="_blank" rel="noopener noreferrer">${escape(job.source)}</a>`:escape(job.source);
   return `<article class="job-card" data-job="${escape(job.id)}" aria-labelledby="title-${escape(job.id)}">
     <div class="card-main"><div class="company-line"><span class="company-mark" aria-hidden="true">${escape(initials)}</span><span class="company-name">${escape(job.company)}</span><div class="card-options">${job.featured?'<span class="recommendation">Boa conexão com seu perfil</span>':''}<button class="icon-button edit-button" data-action="edit" title="Editar vaga" aria-label="Editar vaga de ${escape(job.company)}">✎</button></div></div>
     <h3 id="title-${escape(job.id)}">${escape(job.title)}</h3>
     <div class="job-location">${escape(job.location || job.modalities.join(' / '))}</div>
     <div class="job-tags">${job.modalities.map(m=>`<span class="tag modality">${escape(m)}</span>`).join('')}${job.skills.slice(0,4).map(s=>`<span class="tag">${escape(s)}</span>`).join('')}</div>
-    <p class="area-label">${escape(job.area)}</p><p class="fit-text">${escape(job.fit || 'Uma nova oportunidade para explorar. Edite a vaga para incluir seus pontos de conexão.')}</p>
+    <p class="area-label">${escape(job.area)}${job.source?` · Fonte: ${attribution}`:''}</p><p class="fit-text">${escape(job.fit || 'Uma nova oportunidade para explorar. Edite a vaga para incluir seus pontos de conexão.')}</p>
     ${job.notes?`<details class="inline-note"><summary>Suas anotações</summary><p>${escape(job.notes)}</p></details>`:''}
-    <div class="card-dates">${job.publishedOn?`<span title="${escape(job.publicationNote || '')}">Publicada em ${dateLabel(job.publishedOn)} ${escape(job.publishedOn.slice(0,4))}</span>`:'<span>Adicionada por você</span>'}${deadline}${job.appliedAt?`<span>Candidatura registrada em ${dateLabel(localDateFromTimestamp(job.appliedAt))}</span>`:''}</div></div>
+    <div class="card-dates">${job.publishedOn?`<span title="${escape(job.publicationNote || '')}">Publicada em ${dateLabel(job.publishedOn)} ${escape(job.publishedOn.slice(0,4))}</span>`:`<span>${job.source?'Encontrada automaticamente':'Adicionada por você'}</span>`}${deadline}${job.appliedAt?`<span>Candidatura registrada em ${dateLabel(localDateFromTimestamp(job.appliedAt))}</span>`:''}</div></div>
     <div class="card-message-actions">${job.message?'<button class="text-button" data-action="message">Ver mensagem de apresentação</button><button class="text-button copy-button" data-action="copy"><span aria-hidden="true">▣</span> Copiar mensagem</button>':'<span class="no-message">Adicione uma mensagem personalizada.</span><button class="text-button" data-action="edit">Escrever mensagem</button>'}</div>
     <div class="card-ai-action"><button class="button secondary" data-action="resume">Preparar currículo com IA <span aria-hidden="true">↗</span></button></div>
     <div class="card-actions"><label class="status-wrap"><span class="status-dot ${statusClass(job.status)}"></span><span class="sr-only">Status da vaga de ${escape(job.company)}</span><select class="status-select" data-action="status" aria-label="Status da vaga de ${escape(job.company)}">${STATUSES.map(s=>`<option${s===job.status?' selected':''}>${s}</option>`).join('')}</select></label><button class="text-button delete-job" data-action="delete" aria-label="Excluir vaga de ${escape(job.company)}">Excluir</button><a class="button ${expired?'secondary expired-apply':'primary'} apply-button" href="${escape(safeUrl(job.url))}" target="_blank" rel="noopener noreferrer" title="${expired?'Prazo informado encerrado. Confira a disponibilidade no portal.':'Abrir portal oficial de candidatura'}" aria-label="${expired?'Prazo encerrado: conferir disponibilidade de':'Candidatar a'} ${escape(job.title)} na ${escape(job.company)} (abre outra aba)">${expired?'Ver vaga':'Candidatar'} <span aria-hidden="true">↗</span></a></div>
@@ -154,7 +158,8 @@ $('#job-list').addEventListener('click', async event => {
     if(!await confirmAction({title:'Excluir esta vaga?',message:`A vaga “${job.title}” da ${job.company} e seu histórico serão removidos deste navegador. Exporte um backup antes se quiser guardar uma cópia.`,action:'Excluir vaga'}))return;
     const current=jobs.find(j=>j.id===job.id);
     if(!current || current.updatedAt!==job.updatedAt){notify('Esta vaga mudou em outra aba. Confira a versão atual antes de excluir.');return;}
-    if(commit(jobs.filter(j=>j.id!==job.id)))notify('Vaga excluída.');
+    const dismissed=[...new Set([...dismissedFeedKeys,...feedKeys(job)])];
+    if(commit(jobs.filter(j=>j.id!==job.id),{dismissed}))notify('Vaga excluída.');
   }
 });
 $('#job-list').addEventListener('change', event=>{
@@ -230,24 +235,49 @@ function download(content, name, type='application/json') {
 $('#export-button').addEventListener('click',()=>{
   try {
     const raw = storageError ? localStorage.getItem(STORAGE_KEY) : null;
-    download(raw||serializeJobs(jobs),`minhas-vagas-${today()}${raw?'-recuperacao':''}.json`);
+    download(raw||serializeJobs(jobs,{dismissedFeedKeys}),`minhas-vagas-${today()}${raw?'-recuperacao':''}.json`);
     notify('Backup exportado. Guarde este arquivo em um lugar seguro.');
-  }catch{download(serializeJobs(jobs),`minhas-vagas-${today()}.json`);notify('Cópia das vagas exibidas exportada.');}
+  }catch{download(serializeJobs(jobs,{dismissedFeedKeys}),`minhas-vagas-${today()}.json`);notify('Cópia das vagas exibidas exportada.');}
 });
 $('#import-button').addEventListener('click',()=>$('#import-file').click());
 $('#import-file').addEventListener('change',async event=>{
   const file=event.target.files[0];if(!file)return;
   try {
     if(file.size>10000000)throw new Error('O arquivo deve ter até 10 MB.');
-    const imported=parseBackup(await file.text());
+    const importedState=parseBackupState(await file.text());
+    const imported=importedState.jobs;
     if(!await confirmAction({title:`Importar ${imported.length} vagas?`,message:'Isso substituirá as vagas e os status deste navegador. Exporte um backup antes se quiser guardar sua lista atual.',action:'Substituir pelas vagas do backup'}))return;
-    if(commit(imported,{recover:true})){clearFilters();notify('Backup importado com sucesso.');}
+    if(commit(imported,{recover:true,dismissed:importedState.dismissedFeedKeys})){storageRevision++;clearFilters();notify('Backup importado com sucesso.');}
   }catch(error){notify(`Não foi possível importar. ${error.message}`);}
   finally{event.target.value='';}
 });
 window.addEventListener('storage',event=>{
   if(event.key!==STORAGE_KEY && event.key!==null)return;
-  try{jobs=loadJobs(localStorage,SEED_JOBS);storageError=false;$('#storage-warning').hidden=true;$('#save-indicator').innerHTML='<span class="status-dot entrevista"></span> Salvo neste navegador';render();notify('Vagas atualizadas por outra aba.');}
+  storageRevision++;
+  try{({jobs,dismissedFeedKeys}=loadState(localStorage,SEED_JOBS));storageError=false;$('#storage-warning').hidden=true;$('#save-indicator').innerHTML='<span class="status-dot entrevista"></span> Salvo neste navegador';render();notify('Vagas atualizadas por outra aba.');}
   catch{warnStorage('Os dados de outra aba não puderam ser lidos. Exporte um backup antes de continuar.');}
 });
 render();
+
+async function refreshJobs() {
+  if(refreshing)return;
+  const button=$('#refresh-jobs'),state=$('#feed-state');
+  if(storageError){state.textContent='A busca está pausada até recuperar o armazenamento. Seus dados não serão sobrescritos.';return;}
+  refreshing=true;button.disabled=true;button.textContent='Consultando fontes…';state.textContent='Buscando oportunidades nas fontes públicas…';
+  const revision=storageRevision;
+  try {
+    const result=await requestFeeds(localStorage);
+    if(revision!==storageRevision || storageError){state.textContent='Sua lista mudou durante a consulta. Atualize novamente para usar a versão atual.';return;}
+    // Read again at completion: edits/status changes made while waiting win.
+    const current=loadState(localStorage,SEED_JOBS);
+    const merged=mergeFeedJobs(current.jobs,result.jobs,current.dismissedFeedKeys);
+    if(merged.added && !commit(merged.jobs,{dismissed:current.dismissedFeedKeys}))throw new Error('Não foi possível salvar as novas vagas. Seus dados anteriores foram mantidos.');
+    const failed=result.sources.filter(source=>!source.ok).map(source=>source.name);
+    const checked=new Date(result.checkedAt);
+    const when=Number.isFinite(checked.getTime())?checked.toLocaleString('pt-BR'):'';
+    state.textContent=`${merged.added} nova(s) vaga(s) adicionada(s). ${result.localCache?'Última consulta':'Consulta'}${when?' em '+when:''}.${failed.length?' Fonte indisponível: '+failed.join(', ')+'.':''}${merged.limited?' Limite de 2.000 vagas atingido; exporte um backup e libere espaço.':''}`;
+  }catch{state.textContent='Não foi possível atualizar as vagas. Seus dados anteriores foram mantidos. Confira a conexão e tente novamente.';}
+  finally{refreshing=false;button.disabled=false;button.textContent='Atualizar vagas';}
+}
+$('#refresh-jobs').addEventListener('click',refreshJobs);
+refreshJobs();

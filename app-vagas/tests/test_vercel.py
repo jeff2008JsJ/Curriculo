@@ -75,15 +75,17 @@ try:
             provider.assert_not_called()
     finally:
         os.environ["APP_PASSWORD"] = password
-    for path in ("/", "/index.html", "/app.js", "/resume-ui.js", "/styles.css", "/ios.css", "/manifest.webmanifest", "/apple-touch-icon.png", "/icon-192.png", "/icon-512.png", "/healthz"):
+    for path in ("/", "/index.html", "/app.js", "/feeds.js", "/resume-ui.js", "/styles.css", "/ios.css", "/manifest.webmanifest", "/apple-touch-icon.png", "/icon-192.png", "/icon-512.png", "/healthz"):
         status, headers, data = request("GET", path)
         assert status == 200, (path, status)
         assert "Content-Security-Policy" in headers
     assert "Suas oportunidades" in request("GET", "/")[2].decode() or "Todas as vagas" in request("GET", "/")[2].decode()
     assert request("GET", "/curriculo.pdf")[2] == Path("curriculo.pdf").read_bytes()
-    for private in ("/server.py", "/resume.py", "/requirements.txt", "/.env", "/api/index.py"):
+    for private in ("/server.py", "/resume.py", "/jobfeeds.py", "/requirements.txt", "/.env", "/api/index.py"):
         assert request("GET", private)[0] == 404
     job = {"company": "Exemplo", "title": "Analista de Dados", "area": "Dados e BI"}
+    with patch("server.discover_jobs", return_value={"jobs": [], "sources": [{"name": "Remotive", "ok": True}]}):
+        assert request("GET", "/api/jobs")[0] == 200
     status, _, raw = request("POST", "/api/resume/base", {"job": job})
     filled = json.loads(raw)
     assert status == 200 and filled["mode"] == "base"

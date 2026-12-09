@@ -10,6 +10,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 from resume import MAX_BODY, base_result, generate_resume, load_profile, make_pdf, validate_job
+from jobfeeds import discover_jobs
 
 ROOT = Path(__file__).resolve().parent
 PUBLIC = ROOT / "public"
@@ -24,6 +25,7 @@ FILES = {
     "/icon-512.png": (PUBLIC / "icon-512.png", "image/png"),
     "/app.js": (PUBLIC / "app.js", "text/javascript; charset=utf-8"),
     "/store.js": (PUBLIC / "store.js", "text/javascript; charset=utf-8"),
+    "/feeds.js": (PUBLIC / "feeds.js", "text/javascript; charset=utf-8"),
     "/seed.js": (PUBLIC / "seed.js", "text/javascript; charset=utf-8"),
     "/resume-ui.js": (PUBLIC / "resume-ui.js", "text/javascript; charset=utf-8"),
     "/ui.js": (PUBLIC / "ui.js", "text/javascript; charset=utf-8"),
@@ -127,6 +129,16 @@ class Handler(BaseHTTPRequestHandler):
         if not self.authorized():
             return
         route = urlsplit(self.path).path
+        if route == "/api/jobs":
+            if self.headers.get("Sec-Fetch-Site") == "cross-site":
+                self.json_reply(403, {"error": "Abra esta ação pelo painel de vagas."})
+                return
+            if head:
+                self.reply(200, b"")
+                return
+            result = discover_jobs()
+            self.json_reply(200 if any(s["ok"] for s in result["sources"]) else 503, result)
+            return
         if route == "/healthz":
             data, mime = b"ok\n", "text/plain"
         elif route in FILES:

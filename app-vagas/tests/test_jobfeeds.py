@@ -1,0 +1,140 @@
+import base64
+import io
+import json
+import os
+import threading
+import unittest
+from http.client import HTTPConnection
+from http.server import ThreadingHTTPServer
+from unittest.mock import patch
+from concurrent.futures import ThreadPoolExecutor
+
+import jobfeeds
+from server import Handler
+
+RAW = {"id": 123, "url": "https://remotive.com/remote-jobs/data/123", "company_name": "Exemplo",
+       "title": "Junior Data Analyst", "candidate_required_location": "Worldwide", "publication_date": "2026-12-09T10:00:00"}
+
+
+class FeedTest(unittest.TestCase):
+    def setUp(self):
+        jobfeeds._cache.clear()
+
+    def test_brazil_global_and_latam_not_us_only_or_unknown(self):
+        for location in ("Brazil", "Brasil", "LATAM, Europe", "Latin America", "Worldwide", "Anywhere", "South America"):
+            self.assertIsNotNone(jobfeeds.normalize_job("Remotive", {**RAW, "candidate_required_location": location}))
+        for location in ("USA", "Canada, USA timezones", "Europe", "", "Mexico", "EMEA"):
+            self.assertIsNone(jobfeeds.normalize_job("Remotive", {**RAW, "candidate_required_location": location}))
+
+    def test_blocks_metalfrio_and_senior_but_not_employment_mentions(self):
+        for changed in ({"company_name": "Metalfrío Solutions"}, {"title": "Senior Data Analyst"}, {"url": "https://remotive.com/metalfrio/jobs/123"}):
+            self.assertIsNone(jobfeeds.normalize_job("Remotive", {**RAW, **changed}))
+        self.assertIsNotNone(jobfeeds.normalize_job("Remotive", {**RAW, "description": "Experience at Metalfrio"}))
+
+    def test_maps_areas_without_marking_as_manually_verified(self):
+        for title, area in (("Junior Data Analyst", "Dados e BI"), ("RPA Automation Analyst", "Automação e Processos"), ("Backend Developer", "Desenvolvimento"), ("SDK Engineer - Python", "Desenvolvimento"), ("Logistics Analyst", "Logística/Operações")):
+            job = jobfeeds.normalize_job("Remotive", {**RAW, "title": title})
+            self.assertEqual(job["area"], area)
+            self.assertEqual(job["verifiedOn"], "")
+            self.assertEqual(job["status"], "Nova")
+            self.assertEqual(job["source"], "Remotive")
+        self.assertIsNone(jobfeeds.normalize_job("Remotive", {**RAW, "title": "Accountant"}))
+
+    def test_jobicy_mapping_expiry_and_explicit_seniority(self):
+        row = {"id": 3, "url": "https://jobicy.com/jobs/3-example", "companyName": "Exemplo", "jobTitle": "Junior QA Engineer", "jobGeo": "Brazil", "pubDate": "2026-12-09 12:00:00", "jobLevelSlugs": ["junior"]}
+        self.assertEqual(jobfeeds.normalize_job("Jobicy", row)["source"], "Jobicy")
+        self.assertIsNone(jobfeeds.normalize_job("Jobicy", {**row, "expiryDate": "2000-01-01"}))
+        self.assertIsNone(jobfeeds.normalize_job("Jobicy", {**row, "jobLevelSlugs": ["senior"]}))
+
+    def test_unsafe_urls_missing_fields_and_html_are_not_trusted(self):
+        for url in ("javascript:alert(1)", "https://user:pass@remotive.com/123", "https://evil.example/123", "http://remotive.com/123"):
+            self.assertIsNone(jobfeeds.normalize_job("Remotive", {**RAW, "url": url}))
+        self.assertIsNone(jobfeeds.normalize_job("Remotive", {**RAW, "company_name": ""}))
+        self.assertEqual(jobfeeds.normalize_job("Remotive", {**RAW, "company_name": "<b>Empresa &amp; Cia</b>"})["company"], "Empresa & Cia")
+
+    def test_request_is_bounded_fixed_and_does_not_send_user_data(self):
+        with patch("jobfeeds.urlopen", return_value=io.BytesIO(json.dumps({"jobs": [None, {}, RAW]}).encode())) as upstream:
+            self.assertEqual(len(jobfeeds.fetch_source("Remotive")), 1)
+        request = upstream.call_args.args[0]
+        self.assertEqual(request.full_url, jobfeeds.SOURCES["Remotive"])
+        self.assertIsNone(request.data)
+        self.assertNotIn("Authorization", request.headers)
+        self.assertEqual(upstream.call_args.kwargs["timeout"], 10)
+        with patch("jobfeeds.MAX_BYTES", 10), patch("jobfeeds.urlopen", return_value=io.BytesIO(b"x"*11)):
+            with self.assertRaises(ValueError):
+                jobfeeds.fetch_source("Jobicy")
+
+    def test_cache_six_hours_and_partial_failure_keep_successful_source(self):
+        def fetched(name):
+            if name == "Jobicy":
+                raise OSError("upstream private details")
+            return [jobfeeds.normalize_job("Remotive", RAW)]
+        with patch("jobfeeds.fetch_source", side_effect=fetched) as upstream:
+            first = jobfeeds.discover_jobs()
+            second = jobfeeds.discover_jobs()
+        self.assertEqual(len(first["jobs"]), 1)
+        self.assertEqual(len(second["jobs"]), 1)
+        self.assertEqual(upstream.call_count, 2)
+        self.assertTrue(second["sources"][0]["cached"])
+        self.assertFalse(second["sources"][1]["ok"])
+        self.assertNotIn("private details", json.dumps(second))
+        self.assertEqual(second["refreshAfterSeconds"], 21600)
+
+    def test_total_failure_is_distinct_from_success_with_zero_matches(self):
+        with patch("jobfeeds.fetch_source", side_effect=OSError("offline")):
+            self.assertFalse(any(s["ok"] for s in jobfeeds.discover_jobs()["sources"]))
+        jobfeeds._cache.clear()
+        with patch("jobfeeds.fetch_source", return_value=[]):
+            result = jobfeeds.discover_jobs()
+            self.assertTrue(all(s["ok"] for s in result["sources"]))
+            self.assertEqual(result["jobs"], [])
+
+    def test_concurrent_requests_share_success_and_expire_after_six_hours(self):
+        with patch("jobfeeds.time.time", return_value=1000), patch("jobfeeds.fetch_source", return_value=[]) as upstream:
+            with ThreadPoolExecutor(max_workers=4) as callers:
+                results = list(callers.map(lambda _: jobfeeds.source_result("Remotive"), range(4)))
+            upstream.assert_called_once_with("Remotive")
+            self.assertEqual(sum(not result["cached"] for result in results), 1)
+            self.assertEqual(len({result["checkedAt"] for result in results}), 1)
+        with patch("jobfeeds.time.time", return_value=1000 + jobfeeds.CACHE_SECONDS), patch("jobfeeds.fetch_source", return_value=[]) as upstream:
+            self.assertFalse(jobfeeds.source_result("Remotive")["cached"])
+            upstream.assert_called_once()
+
+    def test_failed_source_can_retry_after_short_cooldown(self):
+        with patch("jobfeeds.time.time", return_value=1000), patch("jobfeeds.fetch_source", side_effect=OSError("offline")):
+            self.assertFalse(jobfeeds.source_result("Jobicy")["ok"])
+        with patch("jobfeeds.time.time", return_value=1060), patch("jobfeeds.fetch_source", return_value=[]) as upstream:
+            self.assertTrue(jobfeeds.source_result("Jobicy")["ok"])
+            upstream.assert_called_once()
+
+
+class FeedApiTest(unittest.TestCase):
+    def test_authentication_partial_success_total_failure_head_and_cross_site(self):
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        auth = "Basic " + base64.b64encode(b"jefferson:test-password").decode()
+        def request(headers=None, method="GET"):
+            connection = HTTPConnection("127.0.0.1", server.server_port, timeout=5)
+            connection.request(method, "/api/jobs?url=https://evil.example", headers=headers or {})
+            response = connection.getresponse()
+            result = response.status, dict(response.getheaders()), response.read()
+            connection.close()
+            return result
+        try:
+            with patch.dict(os.environ, {"APP_PASSWORD": "test-password"}), patch("server.discover_jobs") as provider:
+                self.assertEqual(request()[0], 401)
+                self.assertEqual(request({"Authorization": auth}, "HEAD")[0], 200)
+                self.assertEqual(request({"Authorization": auth, "Sec-Fetch-Site": "cross-site"})[0], 403)
+                provider.assert_not_called()
+                provider.return_value = {"jobs": [], "sources": [{"name": "Remotive", "ok": True}, {"name": "Jobicy", "ok": False}]}
+                status, headers, _ = request({"Authorization": auth})
+                self.assertEqual(status, 200)
+                self.assertEqual(headers["Cache-Control"], "no-store")
+                provider.assert_called_once_with()
+                provider.return_value = {"jobs": [], "sources": [{"name": "Remotive", "ok": False}]}
+                self.assertEqual(request({"Authorization": auth})[0], 503)
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join()
