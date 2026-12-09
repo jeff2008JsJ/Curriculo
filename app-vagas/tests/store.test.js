@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {SEED_JOBS} from '../public/seed.js';
-import {STORAGE_KEY, AREAS, loadJobs, saveJobs, parseBackup, serializeJobs, validateJobs, filterJobs, safeUrl} from '../public/store.js';
+import {STORAGE_KEY, AREAS, loadJobs, saveJobs, parseBackup, serializeJobs, validateJobs, filterJobs, safeUrl, localDateFromTimestamp} from '../public/store.js';
 
 function storage() {
   const values = new Map();
@@ -72,4 +72,13 @@ test('habilidades acima dos limites são rejeitadas sem descartar conteúdo sile
   assert.throws(()=>validateJobs([{...SEED_JOBS[0],skills:['x'.repeat(51)]}]));
   const skills=Array(12).fill('x'.repeat(50));
   assert.deepEqual(validateJobs([{...SEED_JOBS[0],skills}])[0].skills,skills);
+});
+
+test('data de candidatura usa o dia de São Paulo, inclusive depois das 21h',()=>{
+  const oldTZ=process.env.TZ;
+  try {
+    process.env.TZ='America/Sao_Paulo';
+    assert.equal(localDateFromTimestamp('2026-12-10T00:30:00.000Z'),'2026-12-09');
+    assert.equal(localDateFromTimestamp('2026-12-10T03:30:00.000Z'),'2026-12-10');
+  } finally {if(oldTZ===undefined)delete process.env.TZ;else process.env.TZ=oldTZ;}
 });

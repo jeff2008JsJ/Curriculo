@@ -1,5 +1,5 @@
 import {SEED_JOBS} from './seed.js';
-import {STORAGE_KEY, STATUSES, MODALITIES, loadJobs, saveJobs, serializeJobs, parseBackup, filterJobs, safeUrl} from './store.js';
+import {STORAGE_KEY, STATUSES, loadJobs, saveJobs, serializeJobs, parseBackup, filterJobs, safeUrl, localDateFromTimestamp} from './store.js';
 
 const $ = selector => document.querySelector(selector);
 const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -60,7 +60,7 @@ function card(job) {
     <div class="job-tags">${job.modalities.map(m=>`<span class="tag modality">${escape(m)}</span>`).join('')}${job.skills.slice(0,4).map(s=>`<span class="tag">${escape(s)}</span>`).join('')}</div>
     <p class="area-label">${escape(job.area)}</p><p class="fit-text">${escape(job.fit || 'Uma nova oportunidade para explorar. Edite a vaga para incluir seus pontos de conexão.')}</p>
     ${job.notes?`<details class="inline-note"><summary>Suas anotações</summary><p>${escape(job.notes)}</p></details>`:''}
-    <div class="card-dates">${job.publishedOn?`<span title="${escape(job.publicationNote || '')}">Publicada em ${dateLabel(job.publishedOn)} ${escape(job.publishedOn.slice(0,4))}</span>`:'<span>Adicionada por você</span>'}${deadline}${job.appliedAt?`<span>Candidatura registrada em ${dateLabel(job.appliedAt.slice(0,10))}</span>`:''}</div></div>
+    <div class="card-dates">${job.publishedOn?`<span title="${escape(job.publicationNote || '')}">Publicada em ${dateLabel(job.publishedOn)} ${escape(job.publishedOn.slice(0,4))}</span>`:'<span>Adicionada por você</span>'}${deadline}${job.appliedAt?`<span>Candidatura registrada em ${dateLabel(localDateFromTimestamp(job.appliedAt))}</span>`:''}</div></div>
     <div class="card-message-actions">${job.message?'<button class="text-button" data-action="message">Ver mensagem de apresentação</button><button class="text-button copy-button" data-action="copy"><span aria-hidden="true">▣</span> Copiar mensagem</button>':'<span class="no-message">Adicione uma mensagem personalizada.</span><button class="text-button" data-action="edit">Escrever mensagem</button>'}</div>
     <div class="card-actions"><label class="status-wrap"><span class="status-dot ${statusClass(job.status)}"></span><span class="sr-only">Status da vaga de ${escape(job.company)}</span><select class="status-select" data-action="status" aria-label="Status da vaga de ${escape(job.company)}">${STATUSES.map(s=>`<option${s===job.status?' selected':''}>${s}</option>`).join('')}</select></label><a class="button primary apply-button" href="${escape(safeUrl(job.url))}" target="_blank" rel="noopener noreferrer" aria-label="Candidatar a ${escape(job.title)} na ${escape(job.company)} (abre outra aba)">Candidatar <span aria-hidden="true">↗</span></a></div>
     </article>`;

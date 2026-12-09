@@ -4,6 +4,12 @@ export const MODALITIES = ['Remoto', 'Híbrido', 'Presencial'];
 export const AREAS = ['Dados e BI', 'Automação e Processos', 'Desenvolvimento', 'Logística/Operações'];
 const MAX_JOBS = 2000;
 
+export function localDateFromTimestamp(value) {
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return '';
+  return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`;
+}
+
 export function safeUrl(value) {
   try {
     const url = new URL(value);
