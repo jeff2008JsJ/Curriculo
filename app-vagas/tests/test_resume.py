@@ -37,6 +37,8 @@ class ResumeTest(unittest.TestCase):
             self.assertIn(title, result["text"])
         self.assertIn("10/2023 – atual", result["text"])
         self.assertIn("SQL", self.profile["skills"])
+        for skill in self.profile["skills"]:
+            self.assertIn(skill, result["text"])
 
     def test_missing_key_fills_without_calling_provider(self):
         with patch.dict(os.environ, {"GEMINI_API_KEY": ""}), patch("resume.urllib.request.urlopen") as provider:

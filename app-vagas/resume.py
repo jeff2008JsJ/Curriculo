@@ -124,7 +124,7 @@ def render_resume(profile, job, suggestion):
 
 
 def base_result(profile, job, reason="base"):
-    suggestion = {"summary": " ".join(profile["sections"]["Resumo"]), "skills": profile["skills"][:12], "notes": []}
+    suggestion = {"summary": " ".join(profile["sections"]["Resumo"]), "skills": profile["skills"], "notes": []}
     return {"mode": "base" if reason == "base" else "fallback", "reason": reason, "text": render_resume(profile, job, suggestion), "notes": []}
 
 
