@@ -34,6 +34,8 @@ FILES = {
 
 
 class Handler(BaseHTTPRequestHandler):
+    require_password = False  # Local loopback or the authenticated Devin proxy.
+
     def setup(self):
         super().setup()
         self.connection.settimeout(45)
@@ -42,7 +44,7 @@ class Handler(BaseHTTPRequestHandler):
         """On Vercel, replace Devin's proxy login with a private app password."""
         password = os.environ.get("APP_PASSWORD", "")
         if not password:
-            if os.environ.get("VERCEL") == "1":
+            if self.require_password or os.environ.get("VERCEL") == "1":
                 self.json_reply(503, {"error": "Configure APP_PASSWORD na Vercel e publique novamente."})
                 return False
             return True  # Local loopback or the authenticated Devin App proxy.

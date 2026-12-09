@@ -43,8 +43,9 @@ class VercelBundleTest(unittest.TestCase):
             self.assertTrue((bundle / "index.html").exists())
             self.assertTrue((bundle / "curriculo.pdf").exists())
             env = {**os.environ, "VERCEL": "1", "APP_PASSWORD": "isolated-test-password", "GEMINI_API_KEY": "unit-test-key"}
+            env.pop("VERCEL")  # Vercel lets users hide its system environment variables.
             check = subprocess.run([sys.executable, "-c", r'''
-import base64, importlib.util, io, json, threading
+import base64, importlib.util, io, json, os, threading
 from http.client import HTTPConnection
 from http.server import ThreadingHTTPServer
 from pathlib import Path
@@ -66,6 +67,14 @@ def request(method, path, payload=None):
     connection.close()
     return result
 try:
+    password = os.environ.pop("APP_PASSWORD")
+    try:
+        with patch("resume.urllib.request.urlopen") as provider:
+            for method, path, payload in (("GET", "/", None), ("HEAD", "/icon-192.png", None), ("POST", "/api/resume", {"job": {"company": "Exemplo", "title": "Analista de Dados"}})):
+                assert request(method, path, payload)[0] == 503
+            provider.assert_not_called()
+    finally:
+        os.environ["APP_PASSWORD"] = password
     for path in ("/", "/index.html", "/app.js", "/resume-ui.js", "/styles.css", "/ios.css", "/manifest.webmanifest", "/apple-touch-icon.png", "/icon-192.png", "/icon-512.png", "/healthz"):
         status, headers, data = request("GET", path)
         assert status == 200, (path, status)

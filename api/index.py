@@ -9,3 +9,4 @@ from server import Handler
 
 class handler(Handler):
     """Explicit entrypoint recognized by Vercel's static Python analysis."""
+    require_password = True  # Fail closed even when Vercel system envs are hidden.
