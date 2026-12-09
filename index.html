@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
@@ -99,7 +98,7 @@
     .item-title { font-weight: 700; }
     .item-sub { color: var(--muted); font-size: 14px; }
     .item-desc { font-size: 14px; margin-top: 4px; }
-    .item-date { color: var(--muted); font-size: 13px; }
+    .item-date { color: var(--muted); font-size: 13px; white-space: nowrap; }
     .skills {
       display: flex;
       flex-wrap: wrap;
@@ -121,42 +120,50 @@
     .bullets li { margin-bottom: 3px; }
     .compact .item { margin-bottom: 6px; }
     .skill-row { display: flex; gap: 10px; align-items: baseline; margin-bottom: 8px; }
-    .skill-row .item-title { min-width: 96px; font-size: 14px; }
+    .skill-row .item-title { min-width: 108px; font-size: 14px; }
     .project-links { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 3px; font-size: 13px; }
 
     @media print {
       .actions { display: none !important; }
       html, body { width: 100%; margin: 0 !important; padding: 0 !important; background: #fff !important; }
-      body { -webkit-print-color-adjust: exact; print-color-adjust: exact; line-height: 1.27; font-size: 12.5px; }
+      body { -webkit-print-color-adjust: exact; print-color-adjust: exact; line-height: 1.2; font-size: 11.5px; }
       .page { width: 100%; min-height: 0; margin: 0 !important; box-shadow: none; padding: 0 !important; max-width: none; }
       header, section, .item, .skill-row { break-inside: avoid; page-break-inside: avoid; }
-      h2 { break-after: avoid; page-break-after: avoid; font-size: 13.5px; margin-bottom: 6px; }
-      section { margin-bottom: 9px; }
-      @page { size: A4; margin: 8mm 12mm; }
-      header { padding-bottom: 8px; margin-bottom: 12px; }
-      header h1 { font-size: 24px; }
-      header .headline { margin: 2px 0 6px; font-size: 13.5px; }
-      .contact { font-size: 12.5px; }
-      .item { margin-bottom: 5px; }
+      h2 { break-after: avoid; page-break-after: avoid; font-size: 12.5px; margin-bottom: 4px; padding-bottom: 2px; }
+      section { margin-bottom: 7px; }
+      @page { size: A4; margin: 7mm 11mm; }
+      header { padding-bottom: 6px; margin-bottom: 8px; }
+      header h1 { font-size: 22px; }
+      header .headline { margin: 2px 0 4px; font-size: 12.5px; }
+      .contact { font-size: 11.5px; }
+      .item { margin-bottom: 4px; }
       .compact .item { margin-bottom: 2px; }
       .compact .item-header, .compact .item-sub { display: inline; }
+      .compact .item-date::before { content: " ("; }
+      .compact .item-date::after { content: ")"; }
       .compact .item-sub::before { content: " · "; }
-      .item-sub, .item-desc, .bullets { font-size: 12.5px; }
+      .item-sub, .item-desc, .bullets { font-size: 11.5px; }
+      .item-desc { margin-top: 2px; }
+      .project-links { margin-top: 1px; font-size: 11.5px; }
       .bullets li { margin-bottom: 1px; }
-      .item-date { font-size: 12px; }
-      .skill-row { margin-bottom: 4px; }
-      .skills { gap: 5px; }
-      .skills li { padding: 1px 7px; font-size: 12px; }
+      .item-date { font-size: 11px; }
+      .skill-row { margin-bottom: 3px; }
+      .skill-row .item-title { min-width: 90px; font-size: 11.5px; }
+      .skills { gap: 4px; }
+      .skills li { padding: 1px 6px; font-size: 11px; }
       a { color: inherit; }
     }
     @media (max-width: 600px) {
       .page { padding: 24px 20px; margin: 0; }
       .actions { padding: 12px; }
+      .skill-row { flex-direction: column; gap: 4px; }
+      .skill-row .item-title { min-width: 0; }
     }
   </style>
 </head>
 <body>
   <nav class="actions" aria-label="Ações do currículo">
+    <a href="curriculo.pdf" download="Curriculo_Jerfferson_Carvalho.pdf">Baixar PDF</a>
     <button type="button" onclick="window.print()">Imprimir / Salvar em PDF</button>
     <a class="secondary" href="https://github.com/jeff2008JsJ" target="_blank" rel="noopener noreferrer">Ver GitHub</a>
   </nav>
@@ -237,32 +244,73 @@
       <h2>Projetos</h2>
       <div class="item">
         <div class="item-header">
-          <span class="item-title">Controle de Devolução de Peças (Excel + VBA + Python)</span>
+          <span class="item-title">Controle de Devolução de Peças – RPTG (Excel + VBA + Python)</span>
         </div>
         <div class="project-links">
           <a class="link" href="https://github.com/jeff2008JsJ/controle-devolucao-pecas" target="_blank" rel="noopener noreferrer">Código-fonte no GitHub</a>
+          <a class="link" href="https://github.com/jeff2008JsJ/controle-devolucao-pecas/tree/main/src/conferencia_pre_danfe" target="_blank" rel="noopener noreferrer">Módulo Pré-DANFE (OCR)</a>
         </div>
         <p class="item-desc">
-          Versão pública, com dados fictícios, do sistema utilizado no trabalho: tabela estruturada,
-          normalização de status (De-Para), painel de aging, cobrança automática por e-mail via Outlook,
-          planilha de débito e gerador de dados de demonstração em Python.
+          Versão pública (dados fictícios) do sistema usado no trabalho: tabela estruturada,
+          normalização de status (De-Para), painel de aging, cobrança automática via Outlook,
+          planilha de débito, gerador em Python e módulo demonstrativo de conferência de Pré-DANFE
+          em PDF (PyMuPDF + Tesseract OCR).
         </p>
       </div>
 
       <div class="item">
         <div class="item-header">
-          <span class="item-title">Projeto Seca Saudável – Desenvolvimento Web</span>
+          <span class="item-title">SmartFlow AI – Plataforma SaaS de Automação (Python + TypeScript)</span>
+        </div>
+        <div class="project-links">
+          <a class="link" href="https://github.com/jeff2008JsJ/smartflow-ai" target="_blank" rel="noopener noreferrer">Código-fonte no GitHub</a>
+        </div>
+        <p class="item-desc">
+          Plataforma SaaS multiempresa com gestão de processos, automações agendadas, OCR,
+          Validador NF-e, webhooks assinados (HMAC-SHA256), relatórios e Assistente de IA
+          (Gemini, Groq, OpenAI, Anthropic e Ollama). Backend em Python/FastAPI, PostgreSQL
+          (Alembic), frontend em TypeScript, cobrança Stripe, Docker e testes (pytest/Vitest).
+        </p>
+      </div>
+
+      <div class="item">
+        <div class="item-header">
+          <span class="item-title">Seca Saudável – Aplicação Web Full-Stack</span>
         </div>
         <div class="project-links">
           <a class="link" href="https://github.com/jeff2008JsJ/seca_saudavel_monetizacao" target="_blank" rel="noopener noreferrer">Código-fonte no GitHub</a>
           <a class="link" href="https://seca-saudavel-monetizacao.onrender.com/" target="_blank" rel="noopener noreferrer">Aplicação online</a>
         </div>
         <p class="item-desc">
-          Projeto pessoal de desenvolvimento de uma aplicação web para acompanhamento de hábitos
-          saudáveis e evolução física. Inclui interface em HTML, CSS e JavaScript; backend com Node.js
-          e Express; banco de dados PostgreSQL com Supabase; cadastro, autenticação e gerenciamento
-          de usuários; acompanhamento de peso, IMC e atividades físicas; e integração com Mercado Pago
-          para assinaturas Premium. Versionamento com Git/GitHub e publicação na Render.
+          App web para hábitos saudáveis, desafios de 30 dias, treinos e evolução física. Frontend
+          em HTML, CSS e JavaScript; backend em Node.js, Express e PostgreSQL (Supabase);
+          autenticação, assinaturas Premium via Mercado Pago, planos com IA (OpenAI/Gemini),
+          segurança (Helmet, rate-limit, CSRF) e deploy na Render.
+        </p>
+      </div>
+
+      <div class="item">
+        <div class="item-header">
+          <span class="item-title">Poupa Fácil – Educação Financeira (Android + Web)</span>
+        </div>
+        <div class="project-links">
+          <a class="link" href="https://app.poupafacil.workers.dev/" target="_blank" rel="noopener noreferrer">Aplicação online</a>
+        </div>
+        <p class="item-desc">
+          App Android nativo em Kotlin e versão web no Cloudflare Workers (offline-first): Desafio
+          das 52 Semanas, lições de educação financeira, simulador de juros compostos e desbloqueio
+          Premium via Google Play Billing.
+        </p>
+      </div>
+
+      <div class="item">
+        <div class="item-header">
+          <span class="item-title">Descomplica – Tradutor de Burocracia (Web / PWA + IA)</span>
+        </div>
+        <p class="item-desc">
+          Web/PWA em JavaScript (Vite) que lê fotos, PDFs e textos no navegador (PDF.js +
+          Tesseract.js OCR), explica documentos via Netlify Functions e Google Gemini (ocultando
+          CPF/CNPJ, com fallback local) e gera mensagens para WhatsApp e cartas de contestação.
         </p>
       </div>
     </section>
@@ -273,8 +321,10 @@
         <span class="item-title">Dados</span>
         <ul class="skills">
           <li>Excel avançado</li>
+          <li>Power Query</li>
           <li>SQL</li>
           <li>MySQL</li>
+          <li>PostgreSQL</li>
           <li>Power BI</li>
           <li>ETL</li>
           <li>Google BigQuery</li>
@@ -287,13 +337,19 @@
           <li>VBA</li>
           <li>Outlook</li>
           <li>Python</li>
+          <li>FastAPI</li>
+          <li>OCR / PDFs (PyMuPDF, Tesseract)</li>
         </ul>
       </div>
       <div class="skill-row">
-        <span class="item-title">Outros</span>
+        <span class="item-title">Dev &amp; Outros</span>
         <ul class="skills">
-          <li>HTML</li>
-          <li>JavaScript</li>
+          <li>HTML / CSS</li>
+          <li>JavaScript / TypeScript</li>
+          <li>Node.js / Express</li>
+          <li>Kotlin (Android)</li>
+          <li>Docker</li>
+          <li>APIs de IA (Gemini)</li>
           <li>Linux</li>
           <li>Git/GitHub</li>
           <li>Cibersegurança</li>
