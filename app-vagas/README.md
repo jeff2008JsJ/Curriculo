@@ -12,7 +12,7 @@ python3 -m venv .venv
 .venv/bin/python server.py --port 8765
 ```
 
-Abra `http://localhost:8765`. Execute dentro de `app-vagas`. A porta pode ser trocada com `--port`; o servidor escuta em `0.0.0.0`. `/healthz` é a rota de saúde. `npm start` é um atalho opcional quando Node está disponível.
+Abra `http://localhost:8765`. Execute dentro de `app-vagas`. A porta pode ser trocada com `--port`; por padrão, o servidor aceita apenas conexões locais em `127.0.0.1`. `/healthz` é a rota de saúde. `npm start` é um atalho opcional quando Node está disponível. O cabeçalho da API impede requisições cross-origin do navegador, mas não é autenticação: não exponha o processo diretamente à rede. No Devin App, use `--host 0.0.0.0` somente atrás do proxy autenticado da Devin.
 
 ## Funcionalidades
 
@@ -56,6 +56,6 @@ Os testes Node cobrem seleção, persistência e backups, corrupção/erros, URL
 
 ## Publicação
 
-O mesmo comando `.venv/bin/python server.py --port PORTA` é usado no Devin App, com a chave vinculada ao ambiente do processo. O endereço é protegido pelo acesso ao App na Devin; não é um site público sem autenticação. Visitas podem acordar esta sessão. Arquivar/encerrar a sessão gerenciadora deixa o App indisponível até ser reativado ou republicado.
+No Devin App, use `.venv/bin/python server.py --host 0.0.0.0 --port PORTA`, com a chave vinculada ao ambiente do processo e acesso somente pelo proxy autenticado. O endereço é protegido pelo acesso ao App na Devin; não é um site público sem autenticação. Visitas podem acordar esta sessão. Arquivar/encerrar a sessão gerenciadora deixa o App indisponível até ser reativado ou republicado.
 
 O layout usa o estilo **workbench** com a fonte Segoe UI e as cores `#1f3a5f`/`#2e75b6` do `index.html` do currículo.
