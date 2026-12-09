@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
-"""Servidor estático do painel, sem dependências nem modo de desenvolvimento."""
+"""Servidor de produção do painel, com Gemini exclusivamente no backend."""
 import argparse
+import json
+import socket
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
+from resume import MAX_BODY, base_result, generate_resume, load_profile, make_pdf, validate_job
 
 ROOT = Path(__file__).resolve().parent
 PUBLIC = ROOT / "public"
@@ -14,6 +17,7 @@ FILES = {
     "/app.js": (PUBLIC / "app.js", "text/javascript; charset=utf-8"),
     "/store.js": (PUBLIC / "store.js", "text/javascript; charset=utf-8"),
     "/seed.js": (PUBLIC / "seed.js", "text/javascript; charset=utf-8"),
+    "/resume-ui.js": (PUBLIC / "resume-ui.js", "text/javascript; charset=utf-8"),
     "/icon.svg": (PUBLIC / "icon.svg", "image/svg+xml"),
     # Mesmo PDF do link raw do repositório, com cabeçalho para baixar em vez de abrir.
     "/curriculo.pdf": (ROOT.parent / "curriculo.pdf", "application/pdf"),
@@ -21,6 +25,66 @@ FILES = {
 
 
 class Handler(BaseHTTPRequestHandler):
+    def setup(self):
+        super().setup()
+        self.connection.settimeout(45)
+
+    def reply(self, status, data, mime="application/json; charset=utf-8", filename=None):
+        self.send_response(status)
+        self.send_header("Content-Type", mime)
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        if filename:
+            self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
+        self.end_headers()
+        try:
+            self.wfile.write(data)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+
+    def json_reply(self, status, value):
+        self.reply(status, json.dumps(value, ensure_ascii=False).encode("utf-8"))
+
+    def do_POST(self):
+        route = urlsplit(self.path).path
+        if route not in {"/api/resume", "/api/resume/base", "/api/resume/pdf"}:
+            self.json_reply(404, {"error": "Rota não encontrada."})
+            return
+        # A custom header + JSON require a preflight from foreign origins. No CORS is enabled.
+        if self.headers.get("X-Requested-With") != "ProximoPasso" or self.headers.get("Sec-Fetch-Site") == "cross-site":
+            self.json_reply(403, {"error": "Abra esta ação pelo painel de vagas."})
+            return
+        if self.headers.get_content_type() != "application/json":
+            self.json_reply(415, {"error": "Envie JSON."})
+            return
+        try:
+            if self.headers.get("Transfer-Encoding"):
+                raise ValueError("Formato de requisição não permitido.")
+            length = int(self.headers.get("Content-Length", "0"))
+            if not 0 < length <= MAX_BODY:
+                self.json_reply(413, {"error": "O conteúdo excede o limite de 100 KB."})
+                return
+            raw = self.rfile.read(length)
+            if len(raw) != length:
+                raise ValueError("Requisição incompleta.")
+            payload = json.loads(raw)
+            if route == "/api/resume/pdf":
+                if not isinstance(payload, dict):
+                    raise ValueError("Informe o currículo revisado.")
+                self.reply(200, make_pdf(payload.get("text")), "application/pdf", "Curriculo_Jefferson_Adaptado.pdf")
+            else:
+                job = validate_job(payload)
+                profile = load_profile()
+                result = base_result(profile, job) if route.endswith("/base") else generate_resume(profile, job)
+                self.json_reply(200, result)
+        except (ValueError, UnicodeError):
+            self.json_reply(400, {"error": "Confira os campos e os limites de tamanho antes de continuar."})
+        except (TimeoutError, socket.timeout):
+            self.json_reply(408, {"error": "A requisição demorou demais. Tente novamente."})
+        except (OSError, ImportError):
+            self.json_reply(503, {"error": "Este recurso está indisponível. Você ainda pode baixar o currículo original."})
+
     def do_GET(self):
         self.serve(head=False)
 

@@ -1,4 +1,5 @@
 import {SEED_JOBS} from './seed.js';
+import {openResume} from './resume-ui.js';
 import {STORAGE_KEY, STATUSES, loadJobs, saveJobs, serializeJobs, parseBackup, filterJobs, safeUrl, localDateFromTimestamp} from './store.js';
 
 const $ = selector => document.querySelector(selector);
@@ -64,6 +65,7 @@ function card(job) {
     ${job.notes?`<details class="inline-note"><summary>Suas anotações</summary><p>${escape(job.notes)}</p></details>`:''}
     <div class="card-dates">${job.publishedOn?`<span title="${escape(job.publicationNote || '')}">Publicada em ${dateLabel(job.publishedOn)} ${escape(job.publishedOn.slice(0,4))}</span>`:'<span>Adicionada por você</span>'}${deadline}${job.appliedAt?`<span>Candidatura registrada em ${dateLabel(localDateFromTimestamp(job.appliedAt))}</span>`:''}</div></div>
     <div class="card-message-actions">${job.message?'<button class="text-button" data-action="message">Ver mensagem de apresentação</button><button class="text-button copy-button" data-action="copy"><span aria-hidden="true">▣</span> Copiar mensagem</button>':'<span class="no-message">Adicione uma mensagem personalizada.</span><button class="text-button" data-action="edit">Escrever mensagem</button>'}</div>
+    <div class="card-ai-action"><button class="button secondary" data-action="resume">Preparar currículo com IA <span aria-hidden="true">↗</span></button></div>
     <div class="card-actions"><label class="status-wrap"><span class="status-dot ${statusClass(job.status)}"></span><span class="sr-only">Status da vaga de ${escape(job.company)}</span><select class="status-select" data-action="status" aria-label="Status da vaga de ${escape(job.company)}">${STATUSES.map(s=>`<option${s===job.status?' selected':''}>${s}</option>`).join('')}</select></label><a class="button primary apply-button" href="${escape(safeUrl(job.url))}" target="_blank" rel="noopener noreferrer" aria-label="Candidatar a ${escape(job.title)} na ${escape(job.company)} (abre outra aba)">Candidatar <span aria-hidden="true">↗</span></a></div>
     </article>`;
 }
@@ -134,6 +136,7 @@ $('#job-list').addEventListener('click', event => {
   if(button.dataset.action==='edit')openForm(job);
   if(button.dataset.action==='copy')copyMessage(job);
   if(button.dataset.action==='message')openMessage(job);
+  if(button.dataset.action==='resume')openResume(job);
 });
 $('#job-list').addEventListener('change', event=>{
   if(event.target.dataset.action!=='status')return;
