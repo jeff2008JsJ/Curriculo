@@ -85,7 +85,8 @@ def normalize_job(source, raw, *, catalog=False):
         return None
     if not catalog and re.search(r"\b(senior|sr|lead|staff|principal|director|manager|gerente|head)\b", normalized(title)):
         return None
-    if not catalog and not remotive and any(level in {"senior", "director"} for level in raw.get("jobLevelSlugs", []) if isinstance(level, str)):
+    levels = raw.get("jobLevelSlugs") or []
+    if not catalog and not remotive and any(level in {"senior", "director"} for level in levels if isinstance(level, str)):
         return None
     published = str(raw.get("publication_date" if remotive else "pubDate") or "")[:10]
     expires = str(raw.get("expiryDate") or "")[:10]

@@ -155,7 +155,11 @@ def session(cookie_header):
         if not account or account["sessions"].get(digest, 0) <= time.time():
             return None
         return {"account": public_account(account), "digest": digest}
-    except (CookieError, KeyError, ValueError, AccountError):
+    except AccountError as error:
+        if error.status >= 500:
+            raise
+        return None
+    except (CookieError, KeyError, ValueError):
         return None
 
 

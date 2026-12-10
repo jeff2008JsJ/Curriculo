@@ -70,7 +70,7 @@ try:
     password = os.environ.pop("APP_PASSWORD")
     try:
         with patch("resume.urllib.request.urlopen") as provider:
-            for method, path, payload in (("GET", "/", None), ("HEAD", "/icon-192.png", None), ("POST", "/api/resume", {"job": {"company": "Exemplo", "title": "Analista de Dados"}})):
+            for method, path, payload in (("GET", "/painel", None), ("HEAD", "/seed.js", None), ("POST", "/api/resume", {"job": {"company": "Exemplo", "title": "Analista de Dados"}})):
                 assert request(method, path, payload)[0] == 503
             provider.assert_not_called()
     finally:
@@ -79,7 +79,8 @@ try:
         status, headers, data = request("GET", path)
         assert status == 200, (path, status)
         assert "Content-Security-Policy" in headers
-    assert "Suas oportunidades" in request("GET", "/")[2].decode() or "Todas as vagas" in request("GET", "/")[2].decode()
+    assert "Explore oportunidades" in request("GET", "/")[2].decode()
+    assert "Minhas vagas" in request("GET", "/painel")[2].decode()
     assert request("GET", "/curriculo.pdf")[2] == Path("curriculo.pdf").read_bytes()
     for private in ("/server.py", "/resume.py", "/jobfeeds.py", "/requirements.txt", "/.env", "/api/index.py"):
         assert request("GET", private)[0] == 404
