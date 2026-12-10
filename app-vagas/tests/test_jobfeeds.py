@@ -218,7 +218,10 @@ class BrazilianCatalogTest(unittest.TestCase):
                             ("Agente de Atendimento", "Atendimento e Suporte"),
                             ("Analista de Dados", "Dados e BI"), ("Analista de TI", "Desenvolvimento"),
                             ("Analista de Dados de TI", "Dados e BI"),
-                            ("Operações Financeiras", "Finanças e Administração")):
+                            ("Operações Financeiras", "Finanças e Administração"),
+                            ("Desenvolvedor de Sistemas Financeiros", "Desenvolvimento"),
+                            ("Programadora de Operações", "Desenvolvimento"),
+                            ("Engenheira de Software Financeiro", "Desenvolvimento")):
             self.assertEqual(jobfeeds.normalize_brazilian_job(GUPY_SOURCE, {**GUPY_ROW, "name": title})["area"], area)
 
 

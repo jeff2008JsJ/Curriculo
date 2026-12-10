@@ -83,6 +83,8 @@ def catalog_area_for(title, category=""):
 
 def brazilian_area_for(title, function=""):
     value = normalized(title)
+    if re.search(r"\b(desenvolvedor(?:a|es|as)?|programador(?:a|es|as)?|engenheir[oa] de software|(?:software )?developer|software engineer)\b", value):
+        return "Desenvolvimento"
     if area_for(title) == "Dados e BI":
         return "Dados e BI"
     for pattern, area in (
