@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {SEED_JOBS} from '../public/seed.js';
 import {validateJobs,saveJobs,loadState,parseBackupState,serializeJobs} from '../public/store.js';
 import {bootstrap,recordChanges,mergeStates,canonical,createSync} from '../public/sync.js';
+import {feedKeys} from '../public/feeds.js';
 
 const seed=validateJobs(SEED_JOBS),plain=()=>({jobs:structuredClone(seed),dismissedFeedKeys:[]});
 const base=()=>bootstrap(plain(),seed,100);
@@ -32,7 +33,7 @@ test('concurrent edits merge by field, converge in either order, and keep status
 });
 
 test('legacy feed note edited later cannot turn an earlier application back into Nova',()=>{
-  const feed={...seed[0],id:'feed-jobicy-legacy',source:'Jobicy',sourceUrl:'https://jobicy.com/jobs/legacy'};
+  const feed={...seed[0],id:'feed-jobicy-legacy',source:'Jobicy',sourceUrl:'https://jobicy.com/jobs/legacy',message:'',notes:''};
   const phone=bootstrap({jobs:[{...feed,status:'Aplicada',appliedAt:'2026-12-09T10:00:00Z',updatedAt:'2026-12-09T10:00:00Z',message:'Mensagem no celular'}],dismissedFeedKeys:[]},seed);
   const desktop=bootstrap({jobs:[{...feed,status:'Nova',appliedAt:'',notes:'Anotação posterior',updatedAt:'2026-12-09T12:00:00Z'}],dismissedFeedKeys:[]},seed);
   const merged=mergeStates(phone,desktop),job=find(merged,feed.id);
@@ -95,6 +96,31 @@ test('joining legacy device cannot date an old deletion after an explicit cloud 
   const legacy=bootstrap({jobs:original.jobs.slice(1),dismissedFeedKeys:[id]},seed,999999);
   assert.ok(find(mergeStates(restored,legacy),id));
   assert.equal(find(mergeStates(original,legacy),id),undefined);
+});
+
+test('cross-provider aliases merge one card with both histories and propagate deletion to a stale alias',()=>{
+  const a={...seed[0],id:'feed-jobicy-alias',source:'Jobicy',sourceUrl:'https://jobicy.com/a',url:'https://jobicy.com/a'};
+  const b={...a,id:'feed-remotive-alias',source:'Remotive',sourceUrl:'https://remotive.com/b',url:'https://remotive.com/b'};
+  const first=bootstrap({jobs:[a],dismissedFeedKeys:[]}),second=bootstrap({jobs:[b],dismissedFeedKeys:[]});
+  const phone=edit(first,{status:'Aplicada',appliedAt:'2026-12-09T12:00:00Z'},200,'phone');
+  const desktop=edit(second,{notes:'Entrevistador no computador'},250,'desktop');
+  const merged=mergeStates(phone,desktop);
+  assert.equal(merged.jobs.length,1);assert.equal(merged.jobs[0].status,'Aplicada');assert.equal(merged.jobs[0].notes,'Entrevistador no computador');
+  assert.equal(canonical(merged),canonical(mergeStates(desktop,phone)));
+  assert.equal(canonical(merged),canonical(mergeStates(merged,desktop)));
+  const deleted=recordChanges(merged,{jobs:[],dismissedFeedKeys:[]},seed,300,'phone');
+  assert.equal(mergeStates(deleted,desktop).jobs.length,0);
+  const restored=recordChanges(deleted,{jobs:merged.jobs,dismissedFeedKeys:[]},seed,400,'phone');
+  assert.equal(mergeStates(restored,deleted).jobs.length,1);
+  const old=bootstrap({jobs:[],dismissedFeedKeys:feedKeys(merged.jobs[0])},seed,99999);
+  assert.equal(mergeStates(restored,old).jobs.length,1);
+});
+
+test('URL aliases ignore tracking; deliberately distinct manual ids remain separate',()=>{
+  const a={...seed[0],id:'feed-jobicy-url',source:'Jobicy',url:'https://example.com/job?ref=one'},b={...a,id:'feed-remotive-url',source:'Remotive',company:'Outro nome',title:'Outro título',url:'https://example.com/job?utm_source=two'};
+  const state=job=>bootstrap({jobs:[job],dismissedFeedKeys:[]});
+  assert.equal(mergeStates(state(a),state(b)).jobs.length,1);
+  assert.equal(mergeStates(state({...seed[0],id:'manual-1'}),state({...seed[0],id:'manual-2'})).jobs.length,2);
 });
 
 test('unconfigured/error/invalid remote never replace local data or claim cloud success',async()=>{

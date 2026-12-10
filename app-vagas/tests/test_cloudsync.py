@@ -20,6 +20,13 @@ class Response(io.BytesIO):
 
 
 class CloudTest(unittest.TestCase):
+    def test_shared_feed_identity_tombstones_accept_bounded_urls_and_roles_only(self):
+        state=json.loads(json.dumps(EMPTY))
+        state['sync']['deleted']={'role:companhia|analista de dados':[100,'phone'],'url:https://example.com/'+('a'*300):[100,'phone']}
+        cloudsync.validate_state(state)
+        state['sync']['deleted']['x'*101]=[100,'phone']
+        with self.assertRaises(ValueError):cloudsync.validate_state(state)
+
     def test_unconfigured_does_not_make_network_requests(self):
         with patch.dict(os.environ, {'BLOB_READ_WRITE_TOKEN': ''}), patch('cloudsync.open_blob') as upstream:
             self.assertEqual(cloudsync.read_state(), {'configured': False})
@@ -85,5 +92,7 @@ class CloudTest(unittest.TestCase):
                 status,_,body=request(headers=headers);self.assertEqual(status,503);self.assertNotIn(b'private token',body)
             self.assertEqual(request('POST',headers,'{bad')[0],400)
             self.assertEqual(request('POST',{'Content-Type':'application/json'},'{}')[0],403)
+            self.assertEqual(request('POST',{**headers,'Content-Length':str(cloudsync.MAX_SYNC_BYTES+1)},'{}')[0],413)
+            self.assertEqual(request('POST',{'X-Requested-With':'ProximoPasso','Content-Type':'text/plain'},'{}')[0],415)
         finally:
             server.shutdown();server.server_close();thread.join()

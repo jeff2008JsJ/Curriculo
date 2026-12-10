@@ -49,7 +49,7 @@ def validate_state(state):
         for value in fields.values():
             stamp(value)
     for ident, value in sync["deleted"].items():
-        if not safe_key(ident):
+        if not (safe_key(ident) or (isinstance(ident, str) and len(ident) <= 2000 and ident.startswith(('url:', 'role:')))):
             raise ValueError("Identificador inválido.")
         stamp(value)
     ids = set()
