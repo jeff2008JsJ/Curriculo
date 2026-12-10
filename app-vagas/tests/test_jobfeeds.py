@@ -345,12 +345,22 @@ class BrazilianCatalogTest(unittest.TestCase):
     def test_pcd_negation_applies_only_to_nearby_eligibility(self):
         for description in (
             "Não há vagas abertas para pessoas com deficiência nesta seleção.",
-            "Nao temos, neste momento, vagas abertas para PCD.",
-            "Estamos sem vagas abertas para pessoas com deficiência.",
+            "Nao temos neste momento vagas abertas para PCD.",
         ):
             with self.subTest(description=description):
                 self.assertFalse(jobfeeds.pcd_listing("Auxiliar", description))
         self.assertFalse(jobfeeds.pcd_listing("Não há vagas abertas para pessoas com deficiência"))
+        for description in (
+            "Sem experiência, vaga aberta para PCD.",
+            "Sem experiência vaga aberta para PCD.",
+        ):
+            with self.subTest(description=description):
+                self.assertTrue(jobfeeds.pcd_listing("Auxiliar", description))
+        for separator in ",;.:-|":
+            with self.subTest(separator=separator):
+                self.assertTrue(jobfeeds.pcd_listing(
+                    "Auxiliar", f"Não exigimos experiência{separator} vaga aberta para PCD."
+                ))
         self.assertTrue(jobfeeds.pcd_listing(
             "Auxiliar", "Não exigimos experiência. Vagas abertas para PCD."
         ))

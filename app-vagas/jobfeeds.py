@@ -172,7 +172,7 @@ PCD_DESCRIPTION = re.compile(
     r"(?:afirmativa|exclusiva|reservada|destinada|aberta)s?"
     r"\s+(?:a|para)\s+" + PCD_AUDIENCE
 )
-PCD_NEGATION = re.compile(r"\b(?:nao(?!\s+(?:so|apenas)\b)|sem)\s+(?:\w+[,]?\s+){0,4}$")
+PCD_NEGATION = re.compile(r"\bnao(?!\s+(?:so|apenas)\b)\s+(?:\w+\s+){0,4}$")
 
 
 def affirmative_pcd_match(value, matches):
