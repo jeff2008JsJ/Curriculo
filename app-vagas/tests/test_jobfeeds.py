@@ -47,6 +47,10 @@ class FeedTest(unittest.TestCase):
         self.assertIsNone(jobfeeds.normalize_job("Jobicy", {**row, "jobLevelSlugs": ["senior"]}))
 
     def test_general_catalogue_accepts_other_areas_and_levels_without_broadening_personal_selection(self):
+        row = {**RAW, "title": "Platform Engineer", "category": "Software Development"}
+        self.assertEqual(jobfeeds.normalize_job("Remotive", row, catalog=True)["area"], "Desenvolvimento")
+        self.assertIsNone(jobfeeds.normalize_job("Remotive", row))
+        self.assertEqual(jobfeeds.catalog_area_for("UX Designer", "Software Development"), "Design")
         for title, area in (("Senior Marketing Manager", "Marketing e Comunicação"), ("Account Executive", "Vendas e Comercial"), ("Customer Support", "Atendimento e Suporte"), ("UX Designer", "Design"), ("Accountant", "Finanças e Administração"), ("Talent Recruiter", "Recursos Humanos"), ("Research Scientist", "Outras áreas")):
             row = {**RAW, "title": title}
             self.assertIsNone(jobfeeds.normalize_job("Remotive", row))

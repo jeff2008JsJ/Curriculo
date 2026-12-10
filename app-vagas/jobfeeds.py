@@ -61,7 +61,7 @@ def catalog_area_for(title, category=""):
     ):
         if re.search(pattern, value):
             return label
-    return "Outras áreas"
+    return area_for(category) or "Outras áreas"
 
 
 def normalize_job(source, raw, *, catalog=False):
