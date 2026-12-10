@@ -269,14 +269,16 @@ class BrazilianCatalogTest(unittest.TestCase):
             self.assertEqual(jobfeeds.normalize_brazilian_job(source, row)["company"], "Metalfrío")
 
     def test_pandape_board_is_catalog_only_and_skips_talent_pools(self):
-        def card(job_id, title):
+        def card(job_id, title, marker=""):
             return f'''<a class="card card-vacancy" href="/Detail/{job_id}">
-              <h3>{title}</h3><div><i class="icon icon-location-pin-1"></i></div>
+              <h3>{title}</h3>{marker}<div><i class="icon icon-location-pin-1"></i></div>
               S&#xE3;o Paulo - SP <div><i class="icon icon-building-house"></i></div>H&#xED;brido
               <div class="vacancy-date font-sm">07 dez</div>
             </a>'''
 
-        html = '<div id="VacancyList">' + card(123, "Analista de Estoque") + card(124, "Banco de Talentos") + "</div>"
+        marker = '<div><i class="icon icon-sign-disable"></i></div>Pessoa com deficiência'
+        html = ('<div id="VacancyList">' + card(123, "Analista de Estoque", marker)
+                + card(124, "Banco de Talentos - PcD", marker) + card(125, "Auxiliar de Produção") + "</div>")
         sources = {jobfeeds.PANDAPE_SOURCE: jobfeeds.CATALOG_SOURCES[jobfeeds.PANDAPE_SOURCE]}
 
         def upstream(request, **kwargs):
@@ -292,11 +294,91 @@ class BrazilianCatalogTest(unittest.TestCase):
             self.assertEqual(fetch.call_count, 2)
             jobs = jobfeeds.discover_jobs(catalog=True)["jobs"]
             self.assertEqual(fetch.call_count, 3)
-        self.assertEqual(len(jobs), 1)
+        self.assertEqual([j["pcd"] for j in jobs], [True, False])
         self.assertEqual(jobs[0]["location"], "São Paulo, SP, Brasil")
         self.assertEqual(jobs[0]["modalities"], ["Híbrido"])
         self.assertEqual(jobs[0]["url"], f"{jobfeeds.PANDAPE_BOARD}/Detail/123")
         self.assertEqual(jobs[0]["publishedOn"], "2026-12-07")
+
+    def test_pcd_prefers_the_provider_flag_and_detects_explicit_vacancy_signals(self):
+        for change in (
+            {"disabilities": True}, {"name": "Auxiliar de Logística (PcD)"},
+            {"name": "Auxiliar para Pessoas com Deficiência"},
+            {"description": "<strong>Vaga afirmativa</strong> para pessoas com defici&ecirc;ncia."},
+            {"description": "Esta oportunidade é também aberta a PCDs."},
+            {"description": "As vagas estão abertas para pessoas com deficiência."},
+            {"description": "Oportunidades exclusivas para PCD."},
+        ):
+            with self.subTest(change=change):
+                self.assertIs(jobfeeds.normalize_brazilian_job(GUPY_SOURCE, {**GUPY_ROW, **change})["pcd"], True)
+        for change in (
+            {"disabilities": "false"}, {"name": "Técnico de PCP/PCD123"},
+            {"name": "Auxiliar (não destinado a PcD)"},
+            {"description": "Nossos valores incluem a inclusão de pessoas com deficiência."},
+            {"description": "Acompanhar atendimentos a pessoas com deficiência."},
+            {"description": "A vaga não é destinada a PCD."},
+            {"description": "Estas vagas não estão abertas para pessoas com deficiência."},
+        ):
+            with self.subTest(change=change):
+                self.assertIs(jobfeeds.normalize_brazilian_job(GUPY_SOURCE, {**GUPY_ROW, **change})["pcd"], False)
+        self.assertIs(jobfeeds.normalize_brazilian_job(SMART_SOURCE, {**SMART_ROW, "name": "Conferente - PCD"})["pcd"], True)
+
+    def test_pcd_title_distinguishes_candidates_from_service_recipients(self):
+        for title in (
+            "Cuidador de Pessoas com Deficiência",
+            "Professor de educação especial para pessoas com deficiência",
+            "Acompanhante de pessoa com deficiência",
+            "Auxiliar para atendimento a pessoas com deficiência",
+        ):
+            with self.subTest(title=title):
+                self.assertFalse(jobfeeds.pcd_listing(title))
+        for title in (
+            "Cuidador de Pessoas com Deficiência (PcD)",
+            "Professor de educação especial - vaga exclusiva para pessoas com deficiência",
+            "Vaga afirmativa para pessoas com deficiência: Professor de educação especial",
+            "Auxiliar para pessoas com deficiência",
+        ):
+            with self.subTest(title=title):
+                self.assertTrue(jobfeeds.pcd_listing(title))
+        self.assertTrue(jobfeeds.pcd_listing("Cuidador de Pessoas com Deficiência",
+                                             "Esta vaga é aberta para pessoas com deficiência."))
+
+    def test_pcd_title_service_does_not_cross_separators(self):
+        for separator in ("-", "–", "—", "|", ":", "/", ","):
+            title = f"Professor de Matemática {separator} Exclusivo para Pessoas com Deficiência"
+            with self.subTest(separator=separator):
+                self.assertTrue(jobfeeds.pcd_listing(title))
+                self.assertTrue(jobfeeds.pcd_listing(f"Professor de Matemática {separator} Para Pessoas com Deficiência"))
+        for marker in ("Exclusivo", "Exclusiva", "Afirmativa", "Reservada"):
+            with self.subTest(marker=marker):
+                self.assertTrue(jobfeeds.pcd_listing(f"Professor de Matemática {marker} para Pessoas com Deficiência"))
+        self.assertFalse(jobfeeds.pcd_listing("Cuidador de idosos e/ou de pessoas com deficiência"))
+
+    def test_pcd_negation_applies_only_to_nearby_eligibility(self):
+        for description in (
+            "Não há vagas abertas para pessoas com deficiência nesta seleção.",
+            "Nao temos neste momento vagas abertas para PCD.",
+        ):
+            with self.subTest(description=description):
+                self.assertFalse(jobfeeds.pcd_listing("Auxiliar", description))
+        self.assertFalse(jobfeeds.pcd_listing("Não há vagas abertas para pessoas com deficiência"))
+        for description in (
+            "Sem experiência, vaga aberta para PCD.",
+            "Sem experiência vaga aberta para PCD.",
+        ):
+            with self.subTest(description=description):
+                self.assertTrue(jobfeeds.pcd_listing("Auxiliar", description))
+        for separator in ",;.:-|":
+            with self.subTest(separator=separator):
+                self.assertTrue(jobfeeds.pcd_listing(
+                    "Auxiliar", f"Não exigimos experiência{separator} vaga aberta para PCD."
+                ))
+        self.assertTrue(jobfeeds.pcd_listing(
+            "Auxiliar", "Não exigimos experiência. Vagas abertas para PCD."
+        ))
+        self.assertTrue(jobfeeds.pcd_listing(
+            "Auxiliar", "Não há vagas abertas para PCD neste setor. Vagas abertas para PCD na filial."
+        ))
 
     def test_pandape_day_and_month_dates_follow_the_board_across_years(self):
         latest = date(2027, 1, 8)

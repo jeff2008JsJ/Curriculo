@@ -167,14 +167,58 @@ def publication_timestamp(value):
         return ""
 
 
-def feed_job(source, job_id, company, title, url, location, modality, area, published, expires, fit, *, publication=None):
+PCD_ACRONYM = r"\bpcds?\b"
+PCD_PEOPLE = r"\bpessoas? com deficiencia\b"
+PCD_AUDIENCE = rf"(?:{PCD_ACRONYM}|{PCD_PEOPLE})"
+PCD_TITLE_EXCLUSION = re.compile(r"\b(?:exceto|nao (?:destinad[ao]s?|abert[ao]s?|indicad[ao]s?) (?:a|para))\s+" + PCD_AUDIENCE)
+PCD_TITLE_SEPARATOR = re.compile(r"[-–—|:,();]|(?<=\s)/|/(?=\s)")
+PCD_SERVICE = re.compile(
+    r"\b(?:cuidador(?:a|es|as)?|atendimentos?|acompanhantes?|professor(?:a|es|as)?)\b.*"
+    r"\b(?:a|de|para)\s+" + PCD_PEOPLE
+)
+PCD_TITLE_ELIGIBILITY = re.compile(r"\b(?:exclusiv[ao]|afirmativa|reservada)s?\s+para\s+" + PCD_AUDIENCE)
+PCD_DESCRIPTION = re.compile(
+    r"\b(?:vagas?|oportunidades?)\s+(?:(?:e|sao|esta|estao|tambem)\s+)*"
+    r"(?:afirmativa|exclusiva|reservada|destinada|aberta)s?"
+    r"\s+(?:a|para)\s+" + PCD_AUDIENCE
+)
+PCD_NEGATION = re.compile(r"\bnao(?!\s+(?:so|apenas)\b)\s+(?:\w+\s+){0,4}$")
+
+
+def affirmative_pcd_match(value, matches):
+    return any(not PCD_NEGATION.search(value[:match.start()]) for match in matches)
+
+
+def pcd_title_segment(segment):
+    eligibility = [
+        *PCD_DESCRIPTION.finditer(segment), *PCD_TITLE_ELIGIBILITY.finditer(segment),
+    ]
+    if eligibility:
+        return affirmative_pcd_match(segment, eligibility)
+    return bool(re.search(PCD_ACRONYM, segment) or (
+        re.search(PCD_PEOPLE, segment) and not PCD_SERVICE.search(segment)
+    ))
+
+
+def pcd_listing(title, description="", *, marked=False):
+    if marked:
+        return True
+    title = normalized(title)
+    if not PCD_TITLE_EXCLUSION.search(title) and any(map(pcd_title_segment, PCD_TITLE_SEPARATOR.split(title))):
+        return True
+    description = normalized(text(description, 20_000))
+    return affirmative_pcd_match(description, PCD_DESCRIPTION.finditer(description))
+
+
+def feed_job(source, job_id, company, title, url, location, modality, area, published, expires, fit, *, pcd=False,
+             publication=None):
     job = {
         "id": f"feed-{source.lower()}-{job_id}", "company": company, "title": title,
         "url": url, "location": location, "modalities": [modality],
         "area": area, "status": "Nova", "notes": "", "message": "", "skills": [],
         "appliedAt": "", "updatedAt": "", "publishedOn": published, "deadline": expires,
         "verifiedOn": "", "publicationNote": f"Publicação informada por {source}",
-        "featured": False, "source": source, "fit": fit,
+        "featured": False, "source": source, "fit": fit, "pcd": pcd,
     }
     timestamp = publication_timestamp(publication)
     if timestamp:
@@ -232,6 +276,7 @@ def normalize_brazilian_job(source, raw):
     location = ", ".join(part for part in (city, state, "Brasil") if part)
     return feed_job(provider, job_id, company, title, url, location, modality, area, published, expires,
                     f"Vaga do catálogo público de {provider}. Confira requisitos e disponibilidade no anúncio original.",
+                    pcd=pcd_listing(title, raw.get("description"), marked=provider == "Gupy" and raw.get("disabilities") is True),
                     publication=publication)
 
 
@@ -273,6 +318,7 @@ def normalize_job(source, raw, *, catalog=False):
                     area, published, expires,
                     f"Encontrada na API pública {source}. Confira idioma, nível, elegibilidade no Brasil e disponibilidade no anúncio; não é uma verificação manual."
                     + (" Catálogo geral, sem seleção por perfil." if catalog else ""),
+                    pcd=catalog and pcd_listing(title, raw.get("description") if remotive else raw.get("jobDescription")),
                     publication=publication if catalog else None)
 
 
@@ -321,7 +367,8 @@ def pandape_jobs(raw):
         jobs.append(feed_job("Pandapé", job_id, "Metalfrio Solutions", title, f"{PANDAPE_BOARD}/Detail/{job_id}",
                              f"{place[1]}, {place[2]}, Brasil", modality, brazilian_area_for(title),
                              published.isoformat() if published else "", "",
-                             "Vaga no quadro oficial da Metalfrio. Confira a disponibilidade no anúncio original."))
+                             "Vaga no quadro oficial da Metalfrio. Confira a disponibilidade no anúncio original.",
+                             pcd=pcd_listing(title, marked=bool(re.search(r'<i\b[^>]*\bclass="[^"]*\bicon-sign-disable\b', card)))))
         if len(jobs) >= 20:
             break
     return jobs
@@ -408,6 +455,6 @@ def discover_jobs(*, catalog=False):
     if catalog:
         fill_catalog_jobs(payload, results)
     else:
-        payload["jobs"] = [{k: v for k, v in job.items() if k not in {"_profileEligible", "publishedAt"}}
+        payload["jobs"] = [{k: v for k, v in job.items() if k not in {"_profileEligible", "pcd", "publishedAt"}}
                            for result in results for job in result["jobs"] if job.get("_profileEligible", True)]
     return payload

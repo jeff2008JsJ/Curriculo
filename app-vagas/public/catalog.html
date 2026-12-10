@@ -44,7 +44,10 @@
     <section class="discovery"><div><h2>Vagas presenciais, híbridas e remotas</h2><p>Gupy, SmartRecruiters e o quadro oficial da Metalfrio no Pandapé para vagas no Brasil; Remotive e Jobicy para vagas remotas que incluem o Brasil. Confira elegibilidade, idioma e disponibilidade no anúncio. Não cobre todos os sites.</p></div><button id="refresh-catalog" class="button secondary" type="button">Atualizar vagas</button><p id="catalog-state" role="status" aria-live="polite">Consultando fontes públicas…</p></section>
     <section aria-labelledby="list-heading"><div class="list-top"><div><p class="eyebrow" id="list-eyebrow">UM MUNDO DE POSSIBILIDADES</p><h2 id="list-heading">Explore oportunidades</h2></div><button id="export-saved" class="button secondary" type="button" hidden>Baixar meu backup</button></div>
       <div class="filters">
-        <label class="search">Buscar<input id="search" type="search" placeholder="Cargo, empresa ou habilidade…"></label>
+        <div class="search search-tools">
+          <label>Buscar<input id="search" type="search" placeholder="Cargo, empresa ou habilidade…"></label>
+          <button id="pcd-filter" class="button secondary pcd-filter" type="button" aria-pressed="false">Vagas PCD</button>
+        </div>
         <label class="area-field">Área<select id="area-filter"><option value="Todas">Todas as áreas</option></select></label>
         <label class="modality-field">Modalidade<select id="modality-filter"><option value="Todas">Todas</option></select></label>
         <label>Estado (UF)<select id="uf-filter"><option value="">Todos os estados</option></select></label>

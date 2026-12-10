@@ -51,11 +51,12 @@ const HOUR=60*60*1000;
 const publicationWindows={hour:HOUR,day:24*HOUR,week:7*24*HOUR,month:30*24*HOUR};
 const brazilianDate=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'});
 
-export function filterCatalogJobs(jobs,{uf='',city='',period='',...filters}={},now=Date.now()) {
+export function filterCatalogJobs(jobs,{uf='',city='',period='',pcdOnly=false,...filters}={},now=Date.now()) {
   const cutoff=Object.hasOwn(publicationWindows,period)?now-publicationWindows[period]:null;
   const cutoffDate=cutoff===null?'':brazilianDate.format(cutoff);
   const today=cutoff===null?'':brazilianDate.format(now);
   return filterJobs(jobs,filters).filter(job=>{
+    if(pcdOnly && job.pcd!==true)return false;
     if(cutoff!==null){
       const timestamp=Date.parse(job.publishedAt);
       if(Number.isFinite(timestamp)){
