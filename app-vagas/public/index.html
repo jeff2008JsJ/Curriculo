@@ -17,6 +17,7 @@
   <link rel="stylesheet" href="/theme.css">
   <link rel="stylesheet" href="/styles.css">
   <link rel="stylesheet" href="/ios.css">
+  <script src="/cookie-notice.js" defer></script>
   <script type="module" src="/app.js"></script>
 </head>
 <body>
@@ -49,6 +50,14 @@
     </div></header>
     <main id="main" tabindex="-1">
       <section class="page-heading"><div><div class="eyebrow">CARREIRA EM TECNOLOGIA</div><h1>Seu próximo passo está aqui.</h1><p>Olá, Jefferson. Organize suas oportunidades e acompanhe cada conquista.</p></div><div class="heading-actions"><a href="/curriculo.pdf" download="Curriculo_Jefferson.pdf" class="button secondary" id="resume-button"><span aria-hidden="true">↓</span> Baixar currículo <span class="file-type">PDF</span></a><button id="add-job" class="button primary"><span aria-hidden="true">＋</span> Adicionar vaga</button></div></section>
+      <section class="cookie-notice" aria-labelledby="cookie-notice-title" hidden>
+        <div>
+          <h2 id="cookie-notice-title">Cookies e armazenamento local</h2>
+          <p>Ao entrar em uma conta no catálogo, usamos um cookie essencial para manter sua sessão. Neste navegador, guardamos vagas e candidaturas, o tema, um cache das fontes de vagas e a confirmação deste aviso. Não usamos cookies de publicidade nem de rastreamento.</p>
+          <p>No catálogo, as vagas da sua conta podem ser sincronizadas na nuvem. No painel privado, a sincronização só ocorre se estiver configurada.</p>
+        </div>
+        <button type="button" class="cookie-notice-dismiss">Entendi</button>
+      </section>
       <div id="storage-warning" class="warning" role="alert" hidden></div>
       <section class="feed-panel" aria-labelledby="feed-heading">
         <div><h2 id="feed-heading">Descobrir novas vagas</h2><p id="feed-state" role="status" aria-live="polite">A busca começa automaticamente ao abrir o painel.</p></div>

@@ -71,6 +71,7 @@ try:
     try:
         for path in ("/theme.js", "/theme.css"):
             assert request("GET", path)[0] == 200
+        assert request("GET", "/cookie-notice.js")[0] == 200
         with patch("resume.urllib.request.urlopen") as provider:
             for method, path, payload in (("GET", "/painel", None), ("HEAD", "/seed.js", None), ("POST", "/api/resume", {"job": {"company": "Exemplo", "title": "Analista de Dados"}})):
                 assert request(method, path, payload)[0] == 503
@@ -83,6 +84,10 @@ try:
         assert "Content-Security-Policy" in headers
     assert "Explore oportunidades" in request("GET", "/")[2].decode()
     assert "Minhas vagas" in request("GET", "/painel")[2].decode()
+    for path in ("/", "/index.html", "/painel", "/painel/"):
+        status, _, page = request("GET", path)
+        assert status == 200
+        assert b'/cookie-notice.js' in page and b'id="cookie-notice-title"' in page
     assert request("GET", "/curriculo.pdf")[2] == Path("curriculo.pdf").read_bytes()
     for private in ("/server.py", "/resume.py", "/jobfeeds.py", "/requirements.txt", "/.env", "/api/index.py"):
         assert request("GET", private)[0] == 404

@@ -29,6 +29,7 @@ FILES = {
     "/catalog.css": (PUBLIC / "catalog.css", "text/css; charset=utf-8"),
     "/theme.css": (PUBLIC / "theme.css", "text/css; charset=utf-8"),
     "/theme.js": (PUBLIC / "theme.js", "text/javascript; charset=utf-8"),
+    "/cookie-notice.js": (PUBLIC / "cookie-notice.js", "text/javascript; charset=utf-8"),
     "/styles.css": (PUBLIC / "styles.css", "text/css; charset=utf-8"),
     "/ios.css": (PUBLIC / "ios.css", "text/css; charset=utf-8"),
     "/manifest.webmanifest": (PUBLIC / "manifest.webmanifest", "application/manifest+json; charset=utf-8"),
@@ -50,7 +51,7 @@ FILES = {
 # An explicit public allowlist: no profile seed, resume, AI, sync or private UI.
 PUBLIC_ROUTES = frozenset({
     "/", "/index.html", "/catalog.js", "/catalog-state.js", "/catalog.css", "/account-form.js", "/member-resume.js",
-    "/theme.css", "/theme.js",
+    "/theme.css", "/theme.js", "/cookie-notice.js",
     "/store.js", "/feeds.js", "/ui.js", "/icon.svg", "/apple-touch-icon.png",
     "/icon-192.png", "/icon-512.png", "/manifest.webmanifest", "/api/catalog",
     "/sync.js", "/api/account", "/api/member/sync", "/api/member/resume", "/api/member/resume/pdf",

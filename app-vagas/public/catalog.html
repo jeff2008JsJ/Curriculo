@@ -11,6 +11,7 @@
   <script src="/theme.js"></script>
   <link rel="stylesheet" href="/theme.css">
   <link rel="stylesheet" href="/catalog.css">
+  <script src="/cookie-notice.js" defer></script>
   <script type="module" src="/catalog.js"></script>
 </head>
 <body>
@@ -28,8 +29,16 @@
       </div>
     </details>
   </div></header>
-  <main id="catalog-main">
+  <main id="catalog-main" tabindex="-1">
     <section class="hero"><div><p class="eyebrow">OPORTUNIDADES, SEM COMPLICAÇÃO</p><h1>Seu próximo passo<br>pode estar aqui.</h1><p>Explore vagas de várias áreas, salve o que interessa e acompanhe suas candidaturas. Sem cadastro, no seu ritmo.</p></div><div class="hero-aside"><span class="hero-symbol" aria-hidden="true">↗</span><strong>Um link para compartilhar.<br>Um caminho para cada pessoa.</strong><button id="share-catalog" class="button secondary" type="button">Copiar link do catálogo</button></div></section>
+    <section class="cookie-notice" aria-labelledby="cookie-notice-title" hidden>
+      <div>
+        <h2 id="cookie-notice-title">Cookies e armazenamento local</h2>
+        <p>Ao entrar em uma conta no catálogo, usamos um cookie essencial para manter sua sessão. Neste navegador, guardamos vagas e candidaturas, o tema, um cache das fontes de vagas e a confirmação deste aviso. Não usamos cookies de publicidade nem de rastreamento.</p>
+        <p>No catálogo, as vagas da sua conta podem ser sincronizadas na nuvem. No painel privado, a sincronização só ocorre se estiver configurada.</p>
+      </div>
+      <button type="button" class="cookie-notice-dismiss">Entendi</button>
+    </section>
     <nav class="view-tabs" aria-label="Catálogo e acompanhamento"><button data-view="explore" class="active" aria-current="page">Explorar vagas <span id="catalog-count">—</span></button><button data-view="saved">Minhas vagas <span id="saved-count">0</span></button></nav>
     <div class="privacy-note"><strong>Seu acompanhamento é só seu.</strong> Entre com sua conta para sincronizar vagas, guardar seu currículo privado e adaptá-lo com IA. Sem conta, as vagas ficam apenas neste navegador. O painel privado de Jefferson é separado.<p id="member-sync-state" role="status" aria-live="polite">Você está navegando sem conta.</p><button id="sync-member" class="text-button" type="button" hidden>Sincronizar minhas vagas</button> <button id="open-member-resume" class="button secondary" type="button" hidden>Meu currículo</button> <button id="open-delete-account" class="text-button remove" type="button" hidden>Excluir minha conta</button></div>
     <section class="discovery"><div><h2>Vagas presenciais, híbridas e remotas</h2><p>Gupy, SmartRecruiters e o quadro oficial da Metalfrio no Pandapé para vagas no Brasil; Remotive e Jobicy para vagas remotas que incluem o Brasil. Confira elegibilidade, idioma e disponibilidade no anúncio. Não cobre todos os sites.</p></div><button id="refresh-catalog" class="button secondary" type="button">Atualizar vagas</button><p id="catalog-state" role="status" aria-live="polite">Consultando fontes públicas…</p></section>
