@@ -3,6 +3,7 @@ import {openResume} from './resume-ui.js';
 import {confirmAction} from './ui.js';
 import {STORAGE_KEY, STATUSES, loadState, saveJobs, serializeJobs, parseBackupState, filterJobs, safeUrl, localDateFromTimestamp, applicationDateForStatus, updateJobStatus, deadlineDays, canApplyToJob} from './store.js';
 import {feedKeys, mergeFeedJobs, requestFeeds} from './feeds.js';
+import {canonical, bootstrap, recordChanges, createSync} from './sync.js';
 
 const $ = selector => document.querySelector(selector);
 const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -10,7 +11,7 @@ const statusClass = status => ({Nova:'nova',Aplicada:'aplicada',Entrevista:'entr
 const dateLabel = value => value ? new Intl.DateTimeFormat('pt-BR', {day:'2-digit',month:'short'}).format(new Date(value+'T12:00:00')).replace('.', '') : '';
 const today = () => {const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;};
 let jobs = [], editId = null, messageId = null, storageError = false, toastTimer;
-let dismissedFeedKeys=[], refreshing=false, storageRevision=0;
+let dismissedFeedKeys=[], refreshing=false, storageRevision=0, cloud;
 const filters = {query:'', modality:'Todas', status:'Todos', area:'Todas', view:'new'};
 $('#job-form').noValidate=true;
 document.querySelectorAll('a[href="./curriculo.pdf"]').forEach(link=>link.download='Curriculo_Jerfferson_de_Carvalho_Santos.pdf');
@@ -50,12 +51,16 @@ function commit(nextJobs, {recover = false, dismissed = dismissedFeedKeys} = {})
     return false;
   }
   try {
-    jobs = saveJobs(localStorage, nextJobs,{dismissedFeedKeys:dismissed});
-    dismissedFeedKeys=dismissed;
+    let previous;
+    try{previous=loadState(localStorage,SEED_JOBS);}catch(error){if(!recover)throw error;previous={jobs,dismissedFeedKeys};}
+    const next=recordChanges(previous,{jobs:nextJobs,dismissedFeedKeys:dismissed},SEED_JOBS);
+    jobs = saveJobs(localStorage, next.jobs,next);
+    dismissedFeedKeys=next.dismissedFeedKeys;
     storageError = false;
     $('#storage-warning').hidden = true;
     $('#save-indicator').innerHTML = '<span class="status-dot entrevista"></span> Salvo neste navegador';
     render();
+    cloud?.schedule();
     return true;
   } catch {
     notify('Não foi possível salvar. Verifique o espaço ou a permissão do navegador. Seus dados anteriores foram mantidos.');
@@ -269,7 +274,7 @@ function download(content, name, type='application/json') {
 $('#export-button').addEventListener('click',()=>{
   try {
     const raw = storageError ? localStorage.getItem(STORAGE_KEY) : null;
-    download(raw||serializeJobs(jobs,{dismissedFeedKeys}),`minhas-vagas-${today()}${raw?'-recuperacao':''}.json`);
+    download(raw||serializeJobs(jobs,{dismissedFeedKeys,sync:loadState(localStorage,SEED_JOBS).sync}),`minhas-vagas-${today()}${raw?'-recuperacao':''}.json`);
     notify('Backup exportado. Guarde este arquivo em um lugar seguro.');
   }catch{download(serializeJobs(jobs,{dismissedFeedKeys}),`minhas-vagas-${today()}.json`);notify('Cópia das vagas exibidas exportada.');}
 });
@@ -280,7 +285,7 @@ $('#import-file').addEventListener('change',async event=>{
     if(file.size>10000000)throw new Error('O arquivo deve ter até 10 MB.');
     const importedState=parseBackupState(await file.text());
     const imported=importedState.jobs;
-    if(!await confirmAction({title:`Importar ${imported.length} vagas?`,message:'Isso substituirá as vagas e os status deste navegador. Exporte um backup antes se quiser guardar sua lista atual.',action:'Substituir pelas vagas do backup'}))return;
+    if(!await confirmAction({title:`Importar ${imported.length} vagas?`,message:'Isso substituirá as vagas e os status deste navegador e será sincronizado com os outros aparelhos quando a nuvem estiver ativa. Exporte um backup antes.',action:'Substituir pelas vagas do backup'}))return;
     if(commit(imported,{recover:true,dismissed:importedState.dismissedFeedKeys})){storageRevision++;clearFilters();notify('Backup importado com sucesso.');}
   }catch(error){notify(`Não foi possível importar. ${error.message}`);}
   finally{event.target.value='';}
@@ -290,8 +295,26 @@ window.addEventListener('storage',event=>{
   storageRevision++;
   try{({jobs,dismissedFeedKeys}=loadState(localStorage,SEED_JOBS));storageError=false;$('#storage-warning').hidden=true;$('#save-indicator').innerHTML='<span class="status-dot entrevista"></span> Salvo neste navegador';render();notify('Vagas atualizadas por outra aba.');}
   catch{warnStorage('Os dados de outra aba não puderam ser lidos. Exporte um backup antes de continuar.');}
+  cloud?.schedule();
 });
 render();
+
+cloud=createSync({seed:SEED_JOBS,
+  read:()=>{if(storageError)throw new Error('Armazenamento indisponível');return loadState(localStorage,SEED_JOBS);},
+  write:state=>{
+    const changed=canonical({jobs,dismissedFeedKeys})!==canonical({jobs:state.jobs,dismissedFeedKeys:state.dismissedFeedKeys});
+    const saved=saveJobs(localStorage,state.jobs,state);
+    jobs=saved;dismissedFeedKeys=state.dismissedFeedKeys;
+    if(changed){storageRevision++;render();}
+  },
+  status:message=>{$('#sync-state').textContent=storageError?'Sincronização pausada: recupere o armazenamento deste aparelho.':message;}
+});
+$('#sync-now').addEventListener('click',()=>cloud.run());
+window.addEventListener('online',()=>cloud.run());
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)cloud.run();});
+window.addEventListener('focus',()=>cloud.run());
+setInterval(()=>{if(!document.hidden)cloud.poll();},120000);
+cloud.run();
 
 async function refreshJobs({manual=false}={}) {
   if(refreshing)return;

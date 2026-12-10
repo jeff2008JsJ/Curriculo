@@ -4,7 +4,7 @@ O plano **Hobby é gratuito para uso pessoal**, dentro dos limites da Vercel, e 
 
 ## Publicação pelo navegador
 
-1. Incorpore o [PR #2](https://github.com/jeff2008JsJ/Curriculo/pull/2) à branch `main` antes de importar o projeto. A configuração Vercel ainda está nesse PR; importar a `main` antiga publicaria apenas o currículo, não o painel. Este procedimento não mescla o PR automaticamente.
+1. Use a branch `main` com as alterações desejadas incorporadas antes de importar o projeto. Este procedimento não mescla PRs automaticamente.
 2. Entre em [vercel.com/signup](https://vercel.com/signup) usando **Continue with GitHub**. Escolha a conta pessoal/plano **Hobby**, não Pro nem teste do Pro.
 3. Abra [vercel.com/new](https://vercel.com/new), encontre **jeff2008JsJ/Curriculo** e clique em **Import**. Se não aparecer, autorize a integração GitHub da Vercel para esse repositório.
 4. Mantenha **Root Directory = `./` (raiz do repositório)** e **Framework Preset = Other**. **Não selecione `app-vagas` como raiz.** A raiz contém o currículo original, o entrypoint Python e `vercel.json`. A configuração já deixa Build Command vazio e usa `app-vagas/public` como Output Directory; não use `npm start` nem inicie um servidor manualmente.
@@ -21,9 +21,19 @@ O plano **Hobby é gratuito para uso pessoal**, dentro dos limites da Vercel, e 
 
 ## Levar suas vagas para o novo endereço
 
-No [app atual](https://proximo-passo--yni1zy11.preview.devinapps.com), use **Exportar backup**. No novo endereço Vercel, use **Importar** e confirme. Como são sites diferentes, os dados salvos no navegador **não migram nem sincronizam automaticamente**. Rascunhos de currículo não entram no backup: baixe-os separadamente em TXT/PDF.
+Ao mudar de domínio (por exemplo, do preview Devin para a Vercel), use **Exportar backup** no endereço antigo e **Importar** no novo. Dados de outra origem não são lidos automaticamente. Depois de configurar o Blob privado abaixo, os aparelhos que abrem **o mesmo endereço Vercel** reúnem seu histórico automaticamente, inclusive os dados locais anteriores à sincronização. Rascunhos de currículo não entram no backup/nuvem: baixe-os separadamente em TXT/PDF.
 
-No iPhone, abra o novo endereço no Safari, entre com o usuário/senha do painel e use **Compartilhar → Adicionar à Tela de Início**. O ícone novo é independente do ícone anterior da Devin. Se o app instalado pedir acesso novamente, use as mesmas credenciais e importe o backup se necessário.
+No iPhone, abra o novo endereço no Safari, entre com o usuário/senha do painel e use **Compartilhar → Adicionar à Tela de Início**. O ícone é independente do anterior da Devin. Se pedir acesso novamente, use as mesmas credenciais; com a nuvem ativa, aguarde **Sincronizado entre seus aparelhos**. Sem nuvem, importe o backup se necessário.
+
+## Sincronização opcional com Vercel Blob privado
+
+1. Abra o projeto **proximo-passo** na [Vercel](https://vercel.com/dashboard), depois **Storage → Create Database → Blob** (ou **Connect Store** para um store privado existente). Use o plano Hobby, sem assinar Pro. Escolha acesso **Private**, não Public, e uma região próxima à função Python.
+2. Conecte o store **somente a Production**. A conexão fornece `BLOB_READ_WRITE_TOKEN` nas variáveis server-side do projeto. Não coloque esse token em variáveis `PUBLIC_*`, código ou chat. Para testar Preview, conecte **outro store privado**; usar o mesmo token compartilha candidaturas e exclusões reais entre ambientes.
+3. Preserve `APP_PASSWORD` e `GEMINI_API_KEY` já configuradas. Faça **Deployments → Redeploy**, usando a versão que inclui `/api/sync`. Sem a conexão GitHub, o deploy continua via CLI a partir da raiz: `. ~/.nvm/nvm.sh` e `vercel --prod`; apenas push no Git não publica nesse caso.
+4. Antes da primeira abertura, exporte backup em **cada aparelho**. Abra `https://proximo-passo-one.vercel.app` com o login existente no celular e computador, aguarde **Sincronizado entre seus aparelhos** e confira uma candidatura/anotação em ambos. A nuvem começa vazia e é preenchida pela união dos históricos locais, não pela substituição deles.
+5. Acompanhe as quotas Hobby no painel Storage. O app consulta apenas com a aba visível (a cada 2 minutos, além das ações/retorno à aba) e evita escritas sem mudanças. Sem token, o painel mostra **sincronização não configurada** e continua com localStorage; erro de rede/quota mantém pendência e não apaga a lista local.
+
+O documento fixo é `proximo-passo/state-v1.json`, privado, com no máximo 3 MB. A API usa ETag/conditional writes na origem (`?cache=0`) para não perder uma gravação concorrente. Não há dependência Python extra nem necessidade de um banco pago. Documentação: [Blob privado](https://vercel.com/docs/vercel-blob/using-blob-sdk#private-blobs), [conditional writes](https://vercel.com/docs/vercel-blob#conditional-writes), [quotas](https://vercel.com/docs/vercel-blob/usage-and-pricing).
 
 ## Como funciona
 

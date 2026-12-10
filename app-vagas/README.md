@@ -39,7 +39,7 @@ Ao clicar em **Atualizar vagas**, o painel mostra uma confirmação visível mes
 
 Abra o App no Safari, entre se solicitado e escolha **Compartilhar → Adicionar à Tela de Início → Adicionar**. Se houver **Abrir como App da Web**, deixe ativado. O ícone próprio **Próximo passo** abre em modo standalone, sem a barra do Safari; `viewport-fit=cover` e safe-area protegem o conteúdo do recorte da câmera e do indicador inferior, em ambas as orientações. Não é um aplicativo da App Store e requer internet.
 
-Antes de instalar, exporte um backup. O app da Tela de Início pode usar armazenamento/login separados do Safari; entre novamente e importe o backup se necessário. Não há sincronização automática. O manifest usa credenciais da sessão porque o App é autenticado; ícones PNG de 180/192/512 px e metadados Apple são servidos explicitamente pelo backend. Não há service worker nem cache offline de currículo, dados pessoais ou respostas da IA. As instruções também estão em **Como usar o painel**.
+Antes de instalar, exporte um backup. O app da Tela de Início pode usar armazenamento/login separados do Safari; entre novamente no mesmo endereço. Com a nuvem configurada, a lista será reunida automaticamente; sem nuvem, importe o backup se necessário. O manifest usa credenciais da sessão porque o App é autenticado; ícones PNG de 180/192/512 px e metadados Apple são servidos explicitamente pelo backend. Não há service worker nem cache offline de currículo, dados pessoais ou respostas da IA. As instruções também estão em **Como usar o painel**.
 
 ## Gemini no servidor
 
@@ -53,9 +53,19 @@ Sem chave, erro/quota, timeout, resposta inválida, habilidades inventadas ou bl
 
 Rotas: `POST /api/resume/base` preenche sem IA, `POST /api/resume` adapta com fallback, `POST /api/resume/pdf` gera em memória o texto revisado (30–24.000 caracteres, até 400 linhas). Corpos limitados a 100 KB. Textos são escapados no PDF, nunca HTML ativo. A fonte é o `index.html` na raiz, sem duplicação dos fatos profissionais.
 
+## Sincronização entre aparelhos
+
+Com um **Vercel Blob privado** conectado e `BLOB_READ_WRITE_TOKEN` no servidor, o painel sincroniza candidaturas, status, datas, mensagens, anotações, vagas manuais e exclusões. Abra **o mesmo domínio e login** no celular e computador. O cartão **Seus aparelhos conectados** distingue sincronizado, pendente e não configurado; **Salvo neste navegador** confirma apenas a cópia local.
+
+A primeira conexão faz uma **união**, nunca substitui o aparelho por uma nuvem vazia. Campos diferentes são mesclados; conflitos no mesmo campo usam a revisão mais recente (contador lógico + desempate determinístico). Alterações legadas usam as datas já registradas; a seleção padrão de um aparelho novo não apaga uma candidatura existente. Exclusões têm tombstones e não ressuscitam por uma cópia offline; importar explicitamente a vaga novamente pode restaurá-la. O histórico acompanha o backup versão 1; backups antigos continuam aceitos. Importar substitui a lista e essa escolha também se propaga aos aparelhos conectados.
+
+Sincroniza ao abrir, voltar ao painel, reconectar, 1 segundo após alterações e a cada **2 minutos com a aba visível**. Não funciona em segundo plano com o app fechado. Dados são salvos localmente antes do envio; falhas de rede/configuração, corrupção, quota, conflitos persistentes ou limite de 3 MB por estado mantêm a cópia local e indicam pendência. Não limpe o navegador antes de ver **Sincronizado** ou exportar o backup. A união acima de 2.000 vagas falha sem truncar nenhum lado.
+
+`GET/POST /api/sync` exige a autenticação e proteção cross-site do painel. O servidor só acessa um caminho fixo no Blob privado, lê da origem sem cache e grava com ETag/`x-if-match` (criação sem overwrite). Escritas concorrentes recebem 409; o cliente relê/mescla/tenta de novo. Não depende de locks de processo. Sem token, não chama o Blob. Há consumo da quota Hobby de operações/armazenamento; acompanhe em Vercel Storage, sem contratar Pro para este fluxo. Preview e produção devem usar stores diferentes para isolar dados reais. Provisionamento: [VERCEL.md](./VERCEL.md#sincronização-opcional-com-vercel-blob-privado).
+
 ## Persistência e privacidade
 
-Vagas e status ficam no **localStorage deste navegador e origem**, sob a chave `jefferson.vagas.v1`. Não há banco externo, telemetria ou sincronização entre aparelhos. As alterações sobrevivem a recargas; abas da mesma origem recebem atualizações. Dados do usuário não são gravados no git. Versões de currículo e descrições coladas ficam apenas na memória da aba até recarregar e não entram no backup: baixe TXT/PDF para guardar. O envio explícito de conteúdo profissional ao Gemini é descrito acima e na interface.
+Vagas e status ficam no **localStorage deste navegador e origem**, sob a chave `jefferson.vagas.v1`. Com Blob privado configurado, há também uma cópia compartilhada na nuvem; sem ele, o funcionamento continua local. Não há telemetria. As alterações sobrevivem a recargas; abas da mesma origem recebem atualizações. Dados do usuário não são gravados no git. Versões de currículo e descrições coladas ficam apenas na memória da aba até recarregar e não entram no backup/sincronização: baixe TXT/PDF para guardar. O envio explícito de conteúdo profissional ao Gemini é descrito acima e na interface.
 
 Use **Exportar backup** para guardar todas as vagas, mensagens, notas e status. **Importar** valida o arquivo e pede confirmação em um modal em português antes de substituir os dados; não mescla listas e rejeita backups com zero vagas. Uma lista vazia após exclusões explícitas continua válida no armazenamento local. Dados corrompidos não são silenciosamente sobrescritos nem substituídos por uma nova seleção. Uma falha de gravação é informada sem alegar sucesso. Limpar os dados do navegador remove o acompanhamento; mantenha um backup.
 
