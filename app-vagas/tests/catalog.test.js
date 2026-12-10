@@ -4,8 +4,22 @@ import {SEED_JOBS} from '../public/seed.js';
 import {STORAGE_KEY,validateJobs} from '../public/store.js';
 import {CATALOG_CACHE_KEY,FEED_CACHE_KEY,requestFeeds} from '../public/feeds.js';
 import {VISITOR_KEY,memberKey,loadVisitorJobs,saveVisitorJobs,trackVisitorJob} from '../public/catalog-state.js';
-import {createSync} from '../public/sync.js';
+import {createSync,recordChanges,mergeStates} from '../public/sync.js';
 const storage=()=>{const values=new Map();return {getItem:key=>values.get(key)??null,setItem:(key,value)=>values.set(key,value)};};
+
+test('late bookmark on a fresh/offline device preserves an earlier cloud application and explicit resets still work',()=>{
+  const empty={jobs:[],dismissedFeedKeys:[]},job=SEED_JOBS[0],when='2026-12-10T12:00:00.000Z';
+  const phone=recordChanges(empty,{...empty,jobs:[{...trackVisitorJob([],job,'Aplicada',when)[0],notes:'A entrevista está combinada'}]},[],100,'phone');
+  const laptop=recordChanges(empty,{...empty,jobs:trackVisitorJob([],job)},[],200,'laptop',{bookmark:true});
+  const merged=mergeStates(phone,laptop);
+  assert.equal(merged.jobs[0].status,'Aplicada');assert.equal(merged.jobs[0].appliedAt,when);
+  assert.equal(merged.jobs[0].notes,'A entrevista está combinada');
+  const reset=recordChanges(merged,{...merged,jobs:trackVisitorJob(merged.jobs,job,'Nova')},[],300,'laptop');
+  assert.equal(mergeStates(phone,reset).jobs[0].status,'Nova');
+  const removed=recordChanges(merged,{...empty,jobs:[]},[],300,'phone');
+  const restored=recordChanges(empty,{...empty,jobs:trackVisitorJob([],job)},[],400,'laptop',{bookmark:true});
+  assert.equal(mergeStates(removed,restored).jobs.length,1);
+});
 
 test('guest and each member use separate keys and never read or overwrite the owner history',()=>{
   const disk=storage();disk.setItem(STORAGE_KEY,'PRIVATE OWNER BYTES');

@@ -18,10 +18,11 @@ function loadLocal() {
   try{state=read();writable=true;$('#storage-warning').hidden=true;}
   catch{state={jobs:[],dismissedFeedKeys:[]};writable=false;$('#storage-warning').hidden=false;$('#storage-warning').textContent='Não foi possível ler suas vagas salvas. Os dados não foram sobrescritos. Verifique o armazenamento antes de continuar.';}
 }
-function commit(next) {
+function commit(update,{bookmark=false}={}) {
   if(!writable){notify('Armazenamento indisponível. Seus dados anteriores não foram alterados.');return false;}
   try{
-    const changed=recordChanges(read(),{jobs:next,dismissedFeedKeys:state.dismissedFeedKeys},[]);
+    const latest=read();
+    const changed=recordChanges(latest,{jobs:update(latest.jobs),dismissedFeedKeys:latest.dismissedFeedKeys},[],Date.now(),crypto.randomUUID(),{bookmark});
     saveVisitorJobs(localStorage,changed.jobs,changed,key);state=changed;render();cloud?.schedule();return true;
   }catch{notify('Não foi possível salvar. Suas vagas anteriores foram mantidas. Baixe um backup e confira o espaço do navegador.');return false;}
 }
@@ -59,18 +60,18 @@ $('#catalog-list').addEventListener('click',async event=>{
   const button=event.target.closest('button[data-action]');if(!button)return;
   const id=button.closest('[data-job]').dataset.job;
   const job=state.jobs.find(item=>item.id===id)||catalog.find(item=>item.id===id);if(!job)return;
-  if(button.dataset.action==='save'&&commit(trackVisitorJob(state.jobs,job)))notify('Vaga salva. Você pode acompanhá-la em Minhas vagas.');
+  if(button.dataset.action==='save'&&commit(jobs=>jobs.some(item=>item.id===job.id)?jobs:trackVisitorJob(jobs,job),{bookmark:true}))notify('Vaga salva. Você pode acompanhá-la em Minhas vagas.');
   if(button.dataset.action==='remove'){
     const version=epoch;
     if(!await confirmAction({title:'Remover das minhas vagas?',message:'Seu acompanhamento desta vaga será removido da sua lista e da sua conta, se estiver conectado. O anúncio continua no catálogo público.',action:'Remover vaga'}))return;
     if(version!==epoch){notify('A conta mudou. Confira sua lista antes de remover.');return;}
-    if(commit(state.jobs.filter(item=>item.id!==id)))notify('Vaga removida do seu acompanhamento.');
+    if(commit(jobs=>jobs.filter(item=>item.id!==id)))notify('Vaga removida do seu acompanhamento.');
   }
 });
 $('#catalog-list').addEventListener('change',event=>{
   if(event.target.dataset.action!=='status')return;
   const job=state.jobs.find(item=>item.id===event.target.closest('[data-job]').dataset.job);if(!job)return;
-  if(commit(trackVisitorJob(state.jobs,job,event.target.value)))notify('Status atualizado.');else render();
+  if(commit(jobs=>trackVisitorJob(jobs,job,event.target.value)))notify('Status atualizado.');else render();
 });
 function apply(event){
   if(event.type==='auxclick'&&event.button!==1)return;
@@ -78,7 +79,7 @@ function apply(event){
   const id=link.closest('[data-job]').dataset.job;
   const job=state.jobs.find(item=>item.id===id)||catalog.find(item=>item.id===id);if(!job)return;
   event.preventDefault();window.open(safeUrl(job.url),'_blank','noopener,noreferrer');
-  if(canApplyToJob(job,today())&&commit(trackVisitorJob(state.jobs,job,'Aplicada')))notify('Registrada em Minhas vagas. Conclua o envio no site da empresa; o painel não envia candidaturas.');
+  if(canApplyToJob(job,today())&&commit(jobs=>trackVisitorJob(jobs,job,'Aplicada')))notify('Registrada em Minhas vagas. Conclua o envio no site da empresa; o painel não envia candidaturas.');
 }
 $('#catalog-list').addEventListener('click',apply);$('#catalog-list').addEventListener('auxclick',apply);
 $('#export-saved').addEventListener('click',()=>{

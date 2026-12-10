@@ -29,15 +29,18 @@ export function bootstrap(state,seed=[],now=Date.now()) {
   return {...checked,sync:{version:1,clocks,deleted}};
 }
 
-export function recordChanges(previous,next,seed=[],now=Date.now(),actor=crypto.randomUUID(),{discovery=false}={}) {
+export function recordChanges(previous,next,seed=[],now=Date.now(),actor=crypto.randomUUID(),{discovery=false,bookmark=false}={}) {
   const before=bootstrap(previous,seed,now),jobs=validateJobs(next.jobs);
   const sync=structuredClone(before.sync),stamp=[Math.max(now,maxClock(before)+1),actor];
   const old=new Map(before.jobs.map(job=>[job.id,job])),ids=new Set(jobs.map(job=>job.id));
   for(const job of jobs){
     const prior=old.get(job.id),fields={...sync.clocks[job.id]};
-    const change=discovery && !prior?BASE:stamp;
+    const change=(discovery || bookmark) && !prior?BASE:stamp;
     for(const field of JOB_FIELDS)if(!prior || canonical(prior[field])!==canonical(job[field]))fields[field]=change;
     if(!prior || prior.status!==job.status || prior.appliedAt!==job.appliedAt)fields.status=fields.appliedAt=change;
+    // Saving an ad is not an explicit reset of its status/content on another
+    // device. Only identity is a new edit, so a deliberate re-save can restore it.
+    if(bookmark && !prior)fields.id=stamp;
     sync.clocks[job.id]=fields;
   }
   for(const id of old.keys())if(!ids.has(id)){sync.deleted[id]=stamp;delete sync.clocks[id];}
