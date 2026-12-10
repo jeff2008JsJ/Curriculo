@@ -7,6 +7,16 @@ import {VISITOR_KEY,memberKey,loadVisitorJobs,saveVisitorJobs,trackVisitorJob} f
 import {createSync,recordChanges,mergeStates} from '../public/sync.js';
 const storage=()=>{const values=new Map();return {getItem:key=>values.get(key)??null,setItem:(key,value)=>values.set(key,value)};};
 
+test('same-company catalog roles in different cities remain visible without repeating a listing',()=>{
+  const rows=['Belém, PA, Brasil','Salvador, BA, Brasil','Rio de Janeiro, RJ, Brasil'].map((location,i)=>({
+    ...SEED_JOBS[0],id:`feed-gupy-${i}`,company:'Assaí',title:'Operador de Loja',
+    source:'Gupy',url:`https://empresa.gupy.io/jobs/${i}`,location,modalities:['Presencial'],
+  }));
+  const repeated={...rows[0],id:'feed-gupy-99',url:rows[0].url+'?utm_source=portal'};
+  const {jobs}=mergeFeedJobs([], [...rows,repeated],[],{catalog:true});
+  assert.deepEqual(jobs.map(job=>job.location),rows.map(job=>job.location));
+});
+
 test('Brazilian feed listings survive catalog import and visitor storage with their source and original link',()=>{
   const disk=storage();
   const rows=[
