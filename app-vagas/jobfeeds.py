@@ -83,11 +83,18 @@ def catalog_area_for(title, category=""):
 
 def brazilian_area_for(title, function=""):
     value = normalized(title)
-    if re.search(r"\b(desenvolvedor(?:a|es|as)?|programador(?:a|es|as)?|engenheir[oa] de software|(?:software )?developer|software engineer)\b", value):
-        return "Desenvolvimento"
     role = re.sub(r"\b(data[ -]?cent(?:er|re)s?|centros? de dados)\b", " ", value)
     if area_for(role) == "Dados e BI":
         return "Dados e BI"
+    if re.search(r"\b(desenvolvedor(?:a|es|as)?|engenheir[oa] de software|developer|software engineer)\b", role):
+        return "Desenvolvimento"
+    programmer = r"\bprogramador(?:a|es|as)?\b(?:\s*\(a\))?"
+    if re.search(programmer, role):
+        if re.search(programmer + r"\s+(?:(?:de|da|do)\s+)?(?:transportes?|producao|manutencao|pcp|operacoes)\b", role):
+            return "Logística/Operações"
+        role = re.sub(programmer, " ", role)
+        if area_for(role) == "Desenvolvimento" or re.search(r"\b(sistemas|aplicativos?|web|java|python|javascript|php|cobol)\b", role):
+            return "Desenvolvimento"
     for pattern, area in (
         (r"\b(financ\w*|cobranca|faturamento|tesouraria|contas a (pagar|receber)|controladoria|fiscal)\b", "Finanças e Administração"),
         (r"\b(tecnologia da informacao|ti|infraestrutura de ti|devops|sistemas|ciberseguranca)\b", "Desenvolvimento"),
