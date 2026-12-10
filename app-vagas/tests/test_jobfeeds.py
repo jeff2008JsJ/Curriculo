@@ -14,6 +14,16 @@ from server import Handler
 
 RAW = {"id": 123, "url": "https://remotive.com/remote-jobs/data/123", "company_name": "Exemplo",
        "title": "Junior Data Analyst", "candidate_required_location": "Worldwide", "publication_date": "2026-12-09T10:00:00"}
+GUPY_SOURCE = "Gupy · logística"
+SMART_SOURCE = "SmartRecruiters · Expeditors"
+GUPY_ROW = {"id": 17, "name": "Assistente de Logística", "careerPageName": "Empresa teste",
+            "jobUrl": "https://empresa.gupy.io/job/abc", "city": "Curitiba", "state": "Paraná",
+            "workplaceType": "on-site", "publishedDate": "2026-12-09T10:00:00Z",
+            "applicationDeadline": "2099-12-31T00:00:00Z"}
+SMART_ROW = {"id": "744000166429984", "name": "Estágio | DBO", "releasedDate": "2026-12-10T12:01:59.918Z",
+             "company": {"identifier": "Expeditors", "name": "Expeditors"},
+             "location": {"city": "Porto Alegre", "region": "RS", "country": "br", "remote": False, "hybrid": True},
+             "function": {"id": "supply_chain"}}
 
 
 class FeedTest(unittest.TestCase):
@@ -58,6 +68,7 @@ class FeedTest(unittest.TestCase):
         for change in ({"company_name": "Metalfrio"}, {"candidate_required_location": "USA"}, {"expiryDate": "2000-01-01", "url": "javascript:alert(1)"}):
             self.assertIsNone(jobfeeds.normalize_job("Remotive", {**RAW, **change}, catalog=True))
 
+    @patch("jobfeeds.CATALOG_SOURCES", {})
     def test_profile_and_catalogue_share_one_upstream_cache_and_hide_internal_classification(self):
         rows = {"jobs": [RAW, {**RAW, "id": 456, "title": "Senior Marketing Manager", "url": "https://remotive.com/remote-jobs/456"}]}
         def upstream(request, **kwargs):
@@ -70,6 +81,7 @@ class FeedTest(unittest.TestCase):
         self.assertEqual(len(catalog["jobs"]), 2)
         self.assertNotIn("_profileEligible", json.dumps(catalog))
 
+    @patch("jobfeeds.CATALOG_SOURCES", {})
     def test_bad_level_row_does_not_discard_valid_jobicy_rows_in_either_view(self):
         row = {"id": 71, "url": "https://jobicy.com/jobs/71", "jobTitle": "Data Analyst", "companyName": "Example", "jobGeo": "Anywhere", "jobLevelSlugs": ["junior"]}
         rows = {"jobs": [row, {**row, "id": 72, "jobLevelSlugs": 123}]}
@@ -141,6 +153,91 @@ class FeedTest(unittest.TestCase):
         with patch("jobfeeds.time.time", return_value=1060), patch("jobfeeds.fetch_source", return_value=[]) as upstream:
             self.assertTrue(jobfeeds.source_result("Jobicy")["ok"])
             upstream.assert_called_once()
+
+
+class BrazilianCatalogTest(unittest.TestCase):
+    def setUp(self):
+        jobfeeds._cache.clear()
+
+    def test_gupy_epoch_deadline_placeholders_do_not_hide_listings(self):
+        for placeholder in ("1969-12-31T21:00:00.000Z", "1970-01-01T00:00:00.000Z"):
+            row = {**GUPY_ROW, "applicationDeadline": placeholder}
+            job = jobfeeds.normalize_brazilian_job(GUPY_SOURCE, row)
+            self.assertEqual(job["deadline"], "")
+            self.assertEqual(job["publishedOn"], "2026-12-09")
+
+    def test_public_only_partial_outage_and_duplicate_search_results(self):
+        sources = (GUPY_SOURCE, "Gupy · operações", SMART_SOURCE, "SmartRecruiters · BoschGroup")
+        payloads = {
+            jobfeeds.CATALOG_SOURCES[sources[0]]: ("data", [None, {**GUPY_ROW, "id": 18, "jobUrl": "https://evil.example"}, GUPY_ROW]),
+            jobfeeds.CATALOG_SOURCES[sources[1]]: ("data", [GUPY_ROW]),
+            jobfeeds.CATALOG_SOURCES[sources[2]]: ("content", [SMART_ROW]),
+        }
+        def upstream(request, **kwargs):
+            url = request.full_url
+            if url in jobfeeds.SOURCES.values():
+                return io.BytesIO(b'{"jobs":[]}')
+            if url not in payloads:
+                raise OSError("offline")
+            key, rows = payloads[url]
+            return io.BytesIO(json.dumps({key: rows}).encode())
+        endpoints = {key: jobfeeds.CATALOG_SOURCES[key] for key in sources}
+        with patch("jobfeeds.CATALOG_SOURCES", endpoints), patch("jobfeeds.urlopen", side_effect=upstream) as fetch:
+            self.assertEqual(jobfeeds.discover_jobs()["jobs"], [])
+            self.assertEqual(fetch.call_count, 2)
+            catalog = jobfeeds.discover_jobs(catalog=True)
+            self.assertEqual(fetch.call_count, 6)
+            self.assertEqual(jobfeeds.discover_jobs()["jobs"], [])
+        self.assertEqual([source["name"] for source in catalog["sources"] if not source["ok"]], [sources[-1]])
+        self.assertEqual([job["id"] for job in catalog["jobs"]], ["feed-gupy-17", "feed-smartrecruiters-744000166429984"])
+        self.assertEqual([job["area"] for job in catalog["jobs"]], ["Logística/Operações"] * 2)
+        self.assertEqual([job["modalities"] for job in catalog["jobs"]], [["Presencial"], ["Híbrido"]])
+        self.assertEqual(catalog["jobs"][0]["deadline"], "2099-12-31")
+        self.assertEqual(catalog["jobs"][0]["location"], "Curitiba, Paraná, Brasil")
+        self.assertEqual(catalog["jobs"][1]["url"], "https://jobs.smartrecruiters.com/Expeditors/744000166429984")
+        self.assertTrue(all(job["verifiedOn"] == "" for job in catalog["jobs"]))
+
+    def test_filters_non_brazilian_expired_talent_pool_and_metalfrio_rows(self):
+        for change in ({"state": "Lisboa"}, {"state": ""},
+                       {"type": "vacancy_type_talent_pool"}, {"careerPageName": "Metalfrío"},
+                       {"jobUrl": "https://metalfrio.gupy.io/jobs/17"}):
+            self.assertIsNone(jobfeeds.normalize_brazilian_job(GUPY_SOURCE, {**GUPY_ROW, **change}))
+        with self.assertRaises(ValueError):
+            jobfeeds.normalize_brazilian_job(GUPY_SOURCE, {**GUPY_ROW, "applicationDeadline": "2000-01-01"})
+        for change in ({"location": {**SMART_ROW["location"], "country": "us"}},
+                       {"name": "Banco de Talentos"}, {"company": {**SMART_ROW["company"], "name": "Metalfrío"}}):
+            self.assertIsNone(jobfeeds.normalize_brazilian_job(SMART_SOURCE, {**SMART_ROW, **change}))
+
+    def test_classifies_requested_areas(self):
+        for title, area in (("Auxiliar de Expedição", "Logística/Operações"),
+                            ("Assistente Administrativo", "Finanças e Administração"),
+                            ("Analista Financeiro", "Finanças e Administração"),
+                            ("Analista de Cobrança", "Finanças e Administração"),
+                            ("Consultor Comercial", "Vendas e Comercial"),
+                            ("Assistente de RH", "Recursos Humanos"),
+                            ("Agente de Atendimento", "Atendimento e Suporte"),
+                            ("Analista de Dados", "Dados e BI"), ("Analista de TI", "Desenvolvimento"),
+                            ("Analista de Dados de TI", "Dados e BI"),
+                            ("Operações Financeiras", "Finanças e Administração"),
+                            ("Desenvolvedor de Sistemas Financeiros", "Desenvolvimento"),
+                            ("Desenvolvedor Power BI", "Dados e BI"),
+                            ("Programadora de Operações", "Logística/Operações"),
+                            ("Programador de Transportes", "Logística/Operações"),
+                            ("Programador(a) de Produção", "Logística/Operações"),
+                            ("Programador de Manutenção", "Logística/Operações"),
+                            ("Programador PCP", "Logística/Operações"),
+                            ("Programador de Sistemas Financeiros", "Desenvolvimento"),
+                            ("Programador Java", "Desenvolvimento"),
+                            ("Programador C#", "Desenvolvimento"),
+                            ("Programador .NET", "Desenvolvimento"),
+                            ("Programador C++", "Desenvolvimento"),
+                            ("Programador Node.js", "Desenvolvimento"),
+                            ("Programador", "Outras áreas"),
+                            ("Engenheira de Software Financeiro", "Desenvolvimento"),
+                            ("Técnico de TI para Data Center", "Desenvolvimento"),
+                            ("Operador de Data Center", "Outras áreas"),
+                            ("Analista de Dados em Data Center", "Dados e BI")):
+            self.assertEqual(jobfeeds.normalize_brazilian_job(GUPY_SOURCE, {**GUPY_ROW, "name": title})["area"], area)
 
 
 class FeedApiTest(unittest.TestCase):

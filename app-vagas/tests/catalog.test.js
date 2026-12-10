@@ -2,10 +2,32 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {SEED_JOBS} from '../public/seed.js';
 import {STORAGE_KEY,validateJobs} from '../public/store.js';
-import {CATALOG_CACHE_KEY,FEED_CACHE_KEY,requestFeeds} from '../public/feeds.js';
+import {CATALOG_CACHE_KEY,FEED_CACHE_KEY,mergeFeedJobs,requestFeeds} from '../public/feeds.js';
 import {VISITOR_KEY,memberKey,loadVisitorJobs,saveVisitorJobs,trackVisitorJob} from '../public/catalog-state.js';
 import {createSync,recordChanges,mergeStates} from '../public/sync.js';
 const storage=()=>{const values=new Map();return {getItem:key=>values.get(key)??null,setItem:(key,value)=>values.set(key,value)};};
+
+test('same-company catalog roles in different cities remain visible without repeating a listing',()=>{
+  const rows=['Belém, PA, Brasil','Salvador, BA, Brasil','Rio de Janeiro, RJ, Brasil'].map((location,i)=>({
+    ...SEED_JOBS[0],id:`feed-gupy-${i}`,company:'Assaí',title:'Operador de Loja',
+    source:'Gupy',url:`https://empresa.gupy.io/jobs/${i}`,location,modalities:['Presencial'],
+  }));
+  const repeated={...rows[0],id:'feed-gupy-99',url:rows[0].url+'?utm_source=portal'};
+  const {jobs}=mergeFeedJobs([], [...rows,repeated],[],{catalog:true});
+  assert.deepEqual(jobs.map(job=>job.location),rows.map(job=>job.location));
+});
+
+test('Brazilian feed listings survive catalog import and visitor storage with their source and original link',()=>{
+  const disk=storage();
+  const rows=[
+    {...SEED_JOBS[0],id:'feed-gupy-17',company:'Empresa',title:'Assistente de Logística',source:'Gupy',url:'https://empresa.gupy.io/job/abc',modalities:['Presencial'],area:'Logística/Operações'},
+    {...SEED_JOBS[0],id:'feed-smartrecruiters-23',company:'Expeditors',title:'Auxiliar de Logística',source:'SmartRecruiters',url:'https://jobs.smartrecruiters.com/Expeditors/23',modalities:['Híbrido'],area:'Logística/Operações'},
+  ];
+  const {jobs}=mergeFeedJobs([], [...rows, {...rows[0],id:'feed-gupy-18',company:'Metalfrío'}]);
+  saveVisitorJobs(disk,jobs);
+  assert.deepEqual(loadVisitorJobs(disk).map(job=>[job.source,job.sourceUrl]),rows.map(row=>[row.source,row.url]));
+  assert.equal(validateJobs([{...rows[0],sourceUrl:'https://gupy.io.example/job/abc'}])[0].sourceUrl,'');
+});
 
 test('late bookmark on a fresh/offline device preserves an earlier cloud application and explicit resets still work',()=>{
   const empty={jobs:[],dismissedFeedKeys:[]},job=SEED_JOBS[0],when='2026-12-10T12:00:00.000Z';

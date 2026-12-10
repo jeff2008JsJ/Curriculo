@@ -103,7 +103,7 @@ async function refresh({manual=false}={}){
   if(refreshing)return;refreshing=true;$('#refresh-catalog').disabled=true;$('#catalog-state').textContent='Consultando fontes públicas…';
   try{
     const result=await requestFeeds(localStorage,fetch,Date.now(),{catalog:true});
-    catalog=mergeFeedJobs([],result.jobs).jobs;render();
+    catalog=mergeFeedJobs([],result.jobs,[],{catalog:true}).jobs;render();
     const failed=result.sources.filter(source=>!source.ok).map(source=>source.name);
     const cached=result.localCache||result.sources.some(source=>source.cached);
     const date=new Date(result.checkedAt);

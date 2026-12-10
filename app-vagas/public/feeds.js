@@ -1,21 +1,22 @@
 import {safeUrl, validateJobs} from './store.js';
 
 export const FEED_CACHE_KEY='jefferson.vagas.feeds.v1';
-export const CATALOG_CACHE_KEY='proximo-passo.catalog.feeds.v1';
+export const CATALOG_CACHE_KEY='proximo-passo.catalog.feeds.v2';
 const SIX_HOURS=6*60*60*1000;
 const normalize=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\s+/g,' ').trim();
 
-export function feedKeys(job) {
+export function feedKeys(job, byLocation=false) {
   const url=new URL(safeUrl(job.url));
   for(const key of [...url.searchParams.keys()])if(/^(utm_|ref$|source$|gh_src$|jobBoardSource$)/i.test(key))url.searchParams.delete(key);
   url.hash='';url.searchParams.sort();
-  return [job.id,`url:${url.href}`,`role:${normalize(job.company)}|${normalize(job.title)}`];
+  const role=`role:${normalize(job.company)}|${normalize(job.title)}`;
+  return [job.id,`url:${url.href}`,byLocation?`${role}|${normalize(job.location)}`:role];
 }
 
-function mergeDiscoveredJobs(current, incoming, dismissedFeedKeys, prepare) {
+function mergeDiscoveredJobs(current, incoming, dismissedFeedKeys, prepare, byLocation=false) {
   // Never update or remove existing records, even if the provider changes them.
   const blocked=new Set(dismissedFeedKeys);
-  const known=new Set(current.flatMap(feedKeys));
+  const known=new Set(current.flatMap(job=>feedKeys(job,byLocation)));
   const added=[];
   let limited=false;
   for(const raw of incoming) {
@@ -23,7 +24,7 @@ function mergeDiscoveredJobs(current, incoming, dismissedFeedKeys, prepare) {
       const job=prepare(raw);
       if(!job)continue;
       if(normalize(`${job.company} ${job.title} ${job.url}`).includes('metalfrio'))continue;
-      const keys=feedKeys(job);
+      const keys=feedKeys(job,byLocation);
       if(keys.some(key=>blocked.has(key) || known.has(key)))continue;
       if(current.length+added.length>=2000){limited=true;break;}
       keys.forEach(key=>known.add(key));added.push(job);
@@ -32,11 +33,11 @@ function mergeDiscoveredJobs(current, incoming, dismissedFeedKeys, prepare) {
   return {jobs:[...current,...added],added:added.length,limited};
 }
 
-export function mergeFeedJobs(current, incoming, dismissedFeedKeys=[]) {
+export function mergeFeedJobs(current, incoming, dismissedFeedKeys=[], {catalog=false}={}) {
   return mergeDiscoveredJobs(current,incoming,dismissedFeedKeys,raw=>{
     const [job]=validateJobs([{...raw,status:'Nova',notes:'',message:'',appliedAt:'',updatedAt:''}]);
     return job.source && job.id.startsWith(`feed-${job.source.toLowerCase()}-`) ? job : null;
-  });
+  },catalog);
 }
 
 export function mergeCuratedJobs(current, incoming, dismissedFeedKeys, today) {
