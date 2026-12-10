@@ -47,8 +47,9 @@ export function catalogLocationOptions(jobs, selectedUF='') {
   return {ufs,cities:[...cities].map(([value,label])=>({value,label})).sort((a,b)=>a.label.localeCompare(b.label,'pt-BR'))};
 }
 
-export function filterCatalogJobs(jobs,{uf='',city='',...filters}={}) {
+export function filterCatalogJobs(jobs,{uf='',city='',pcdOnly=false,...filters}={}) {
   return filterJobs(jobs,filters).filter(job=>{
+    if(pcdOnly && job.pcd!==true)return false;
     if(!uf)return true;
     if(uf===REMOTE_LOCATION)return job.modalities.includes('Remoto');
     const location=brazilianLocation(job.location);

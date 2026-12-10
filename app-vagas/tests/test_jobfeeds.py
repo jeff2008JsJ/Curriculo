@@ -258,14 +258,16 @@ class BrazilianCatalogTest(unittest.TestCase):
             self.assertEqual(jobfeeds.normalize_brazilian_job(source, row)["company"], "Metalfrío")
 
     def test_pandape_board_is_catalog_only_and_skips_talent_pools(self):
-        def card(job_id, title):
+        def card(job_id, title, marker=""):
             return f'''<a class="card card-vacancy" href="/Detail/{job_id}">
-              <h3>{title}</h3><div><i class="icon icon-location-pin-1"></i></div>
+              <h3>{title}</h3>{marker}<div><i class="icon icon-location-pin-1"></i></div>
               S&#xE3;o Paulo - SP <div><i class="icon icon-building-house"></i></div>H&#xED;brido
               <div class="vacancy-date font-sm">07 dez</div>
             </a>'''
 
-        html = '<div id="VacancyList">' + card(123, "Analista de Estoque") + card(124, "Banco de Talentos") + "</div>"
+        marker = '<div><i class="icon icon-sign-disable"></i></div>Pessoa com deficiência'
+        html = ('<div id="VacancyList">' + card(123, "Analista de Estoque", marker)
+                + card(124, "Banco de Talentos - PcD", marker) + card(125, "Auxiliar de Produção") + "</div>")
         sources = {jobfeeds.PANDAPE_SOURCE: jobfeeds.CATALOG_SOURCES[jobfeeds.PANDAPE_SOURCE]}
 
         def upstream(request, **kwargs):
@@ -281,11 +283,31 @@ class BrazilianCatalogTest(unittest.TestCase):
             self.assertEqual(fetch.call_count, 2)
             jobs = jobfeeds.discover_jobs(catalog=True)["jobs"]
             self.assertEqual(fetch.call_count, 3)
-        self.assertEqual(len(jobs), 1)
+        self.assertEqual([j["pcd"] for j in jobs], [True, False])
         self.assertEqual(jobs[0]["location"], "São Paulo, SP, Brasil")
         self.assertEqual(jobs[0]["modalities"], ["Híbrido"])
         self.assertEqual(jobs[0]["url"], f"{jobfeeds.PANDAPE_BOARD}/Detail/123")
         self.assertEqual(jobs[0]["publishedOn"], "2026-12-07")
+
+    def test_pcd_prefers_the_provider_flag_and_detects_explicit_vacancy_signals(self):
+        for change in (
+            {"disabilities": True}, {"name": "Auxiliar de Logística (PcD)"},
+            {"name": "Auxiliar para Pessoas com Deficiência"},
+            {"description": "<strong>Vaga afirmativa</strong> para pessoas com defici&ecirc;ncia."},
+            {"description": "Esta oportunidade é também aberta a PCDs."},
+        ):
+            with self.subTest(change=change):
+                self.assertIs(jobfeeds.normalize_brazilian_job(GUPY_SOURCE, {**GUPY_ROW, **change})["pcd"], True)
+        for change in (
+            {"disabilities": "false"}, {"name": "Técnico de PCP/PCD123"},
+            {"name": "Auxiliar (não destinado a PcD)"},
+            {"description": "Nossos valores incluem a inclusão de pessoas com deficiência."},
+            {"description": "Acompanhar atendimentos a pessoas com deficiência."},
+            {"description": "A vaga não é destinada a PCD."},
+        ):
+            with self.subTest(change=change):
+                self.assertIs(jobfeeds.normalize_brazilian_job(GUPY_SOURCE, {**GUPY_ROW, **change})["pcd"], False)
+        self.assertIs(jobfeeds.normalize_brazilian_job(SMART_SOURCE, {**SMART_ROW, "name": "Conferente - PCD"})["pcd"], True)
 
     def test_pandape_day_and_month_dates_follow_the_board_across_years(self):
         latest = date(2027, 1, 8)
