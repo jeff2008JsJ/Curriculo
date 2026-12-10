@@ -3,9 +3,44 @@ import assert from 'node:assert/strict';
 import {SEED_JOBS} from '../public/seed.js';
 import {STORAGE_KEY,validateJobs} from '../public/store.js';
 import {CATALOG_CACHE_KEY,FEED_CACHE_KEY,mergeFeedJobs,requestFeeds} from '../public/feeds.js';
-import {VISITOR_KEY,memberKey,loadVisitorJobs,saveVisitorJobs,trackVisitorJob} from '../public/catalog-state.js';
+import {VISITOR_KEY,REMOTE_LOCATION,catalogLocationOptions,filterCatalogJobs,memberKey,loadVisitorJobs,saveVisitorJobs,trackVisitorJob} from '../public/catalog-state.js';
 import {createSync,recordChanges,mergeStates} from '../public/sync.js';
 const storage=()=>{const values=new Map();return {getItem:key=>values.get(key)??null,setItem:(key,value)=>values.set(key,value)};};
+const jobAt=(location,fields={})=>({...SEED_JOBS[0],location,modalities:['Presencial'],title:'Auxiliar de Logística',area:'Logística/Operações',...fields});
+
+test('state and city options use normalized Brazilian names and include remote separately',()=>{
+  const jobs=[
+    jobAt('Sao Paulo, SP, Brazil'),
+    jobAt('São Paulo, São Paulo, Brasil'),
+    jobAt('Híbrido · Campinas/SP, região central'),
+    jobAt('São Paulo, AL, Brasil'),
+    jobAt('Distrito Federal, Brasil'),
+    jobAt('Remoto · Brasil, Espanha, Portugal',{modalities:['Remoto']}),
+    jobAt(''),jobAt('Washington, DC, United States'),
+  ];
+  assert.deepEqual(catalogLocationOptions(jobs,'SP'),{
+    ufs:[{value:'AL',label:'AL — Alagoas'},{value:'DF',label:'DF — Distrito Federal'},
+      {value:'SP',label:'SP — São Paulo'},{value:REMOTE_LOCATION,label:'Remoto'}],
+    cities:[{value:'campinas',label:'Campinas'},{value:'sao paulo',label:'São Paulo'}],
+  });
+  assert.deepEqual(catalogLocationOptions(jobs,REMOTE_LOCATION).cities,[]);
+  assert.deepEqual(catalogLocationOptions(jobs,'DF').cities,[]);
+  assert.deepEqual(filterCatalogJobs(jobs,{uf:'DF'}),[jobs[4]]);
+});
+
+test('location combines with search, area and modality; remote does not need a city',()=>{
+  const sp=jobAt('São Paulo, São Paulo, Brasil');
+  const jobs=[sp,jobAt('São Paulo, AL, Brasil'),jobAt('Campinas, SP, Brasil'),
+    jobAt(sp.location,{title:'Assistente de Logística'}),jobAt(sp.location,{modalities:['Híbrido']}),
+    jobAt(sp.location,{area:'Finanças e Administração'}),jobAt('',{modalities:['Remoto']}),
+    jobAt(sp.location,{modalities:['Remoto','Híbrido']})];
+  assert.deepEqual(filterCatalogJobs(jobs,{uf:'SP',city:'sao paulo',query:'auxiliar logística',
+    area:'Logística/Operações',modality:'Presencial'}),[sp]);
+  assert.deepEqual(filterCatalogJobs(jobs,{uf:REMOTE_LOCATION,query:'auxiliar',area:'Logística/Operações'}),
+    [jobs[6],jobs[7]]);
+  assert.deepEqual(filterCatalogJobs(jobs,{uf:REMOTE_LOCATION,modality:'Presencial'}),[]);
+  assert.deepEqual(filterCatalogJobs(jobs),jobs);
+});
 
 test('same-company catalog roles in different cities remain visible without repeating a listing',()=>{
   const rows=['Belém, PA, Brasil','Salvador, BA, Brasil','Rio de Janeiro, RJ, Brasil'].map((location,i)=>({
