@@ -28,14 +28,15 @@ export function bootstrap(state,seed=[],now=Date.now()) {
   return {...checked,sync:{version:1,clocks,deleted}};
 }
 
-export function recordChanges(previous,next,seed=[],now=Date.now(),actor=crypto.randomUUID()) {
+export function recordChanges(previous,next,seed=[],now=Date.now(),actor=crypto.randomUUID(),{discovery=false}={}) {
   const before=bootstrap(previous,seed,now),jobs=validateJobs(next.jobs);
   const sync=structuredClone(before.sync),stamp=[Math.max(now,maxClock(before)+1),actor];
   const old=new Map(before.jobs.map(job=>[job.id,job])),ids=new Set(jobs.map(job=>job.id));
   for(const job of jobs){
     const prior=old.get(job.id),fields={...sync.clocks[job.id]};
-    for(const field of JOB_FIELDS)if(!prior || canonical(prior[field])!==canonical(job[field]))fields[field]=stamp;
-    if(!prior || prior.status!==job.status || prior.appliedAt!==job.appliedAt)fields.status=fields.appliedAt=stamp;
+    const change=discovery && !prior?BASE:stamp;
+    for(const field of JOB_FIELDS)if(!prior || canonical(prior[field])!==canonical(job[field]))fields[field]=change;
+    if(!prior || prior.status!==job.status || prior.appliedAt!==job.appliedAt)fields.status=fields.appliedAt=change;
     sync.clocks[job.id]=fields;
   }
   for(const id of old.keys())if(!ids.has(id)){sync.deleted[id]=stamp;delete sync.clocks[id];}

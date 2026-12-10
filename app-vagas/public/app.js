@@ -44,7 +44,7 @@ catch {
   warnStorage('Não foi possível ler seus dados salvos. Eles não foram sobrescritos. Exporte o backup para recuperá-los e importe uma cópia válida. Se o navegador bloquear o armazenamento, permita-o para salvar alterações.');
 }
 
-function commit(nextJobs, {recover = false, dismissed = dismissedFeedKeys} = {}) {
+function commit(nextJobs, {recover = false, dismissed = dismissedFeedKeys, discovery = false} = {}) {
   if (storageError && !recover) {
     notify('Armazenamento indisponível. Exporte seus dados antes de importar um backup válido.');
     render();
@@ -53,7 +53,7 @@ function commit(nextJobs, {recover = false, dismissed = dismissedFeedKeys} = {})
   try {
     let previous;
     try{previous=loadState(localStorage,SEED_JOBS);}catch(error){if(!recover)throw error;previous={jobs,dismissedFeedKeys};}
-    const next=recordChanges(previous,{jobs:nextJobs,dismissedFeedKeys:dismissed},SEED_JOBS);
+    const next=recordChanges(previous,{jobs:nextJobs,dismissedFeedKeys:dismissed},SEED_JOBS,undefined,undefined,{discovery});
     jobs = saveJobs(localStorage, next.jobs,next);
     dismissedFeedKeys=next.dismissedFeedKeys;
     storageError = false;
@@ -329,7 +329,7 @@ async function refreshJobs({manual=false}={}) {
     // Read again at completion: edits/status changes made while waiting win.
     const current=loadState(localStorage,SEED_JOBS);
     const merged=mergeFeedJobs(current.jobs,result.jobs,current.dismissedFeedKeys);
-    if(merged.added && !commit(merged.jobs,{dismissed:current.dismissedFeedKeys}))throw new Error('Não foi possível salvar as novas vagas. Seus dados anteriores foram mantidos.');
+    if(merged.added && !commit(merged.jobs,{dismissed:current.dismissedFeedKeys,discovery:true}))throw new Error('Não foi possível salvar as novas vagas. Seus dados anteriores foram mantidos.');
     const failed=result.sources.filter(source=>!source.ok).map(source=>source.name);
     const checked=new Date(result.checkedAt);
     const when=Number.isFinite(checked.getTime())?checked.toLocaleString('pt-BR'):'';

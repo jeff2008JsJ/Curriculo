@@ -48,6 +48,18 @@ test('same-field conflicts have a deterministic latest-edit winner, even with a 
   assert.equal(canonical(mergeStates(a,c)),canonical(mergeStates(c,a)));
 });
 
+test('later automatic discovery is not a user edit and cannot reset an application or revive deletion',()=>{
+  const job={...seed[0],id:'feed-remotive-test',source:'Remotive',sourceUrl:'https://remotive.com/test'};
+  const fresh=()=>bootstrap({jobs:[],dismissedFeedKeys:[]},seed);
+  const first=recordChanges(fresh(),{jobs:[job],dismissedFeedKeys:[]},seed,100,'a',{discovery:true});
+  const applied=edit(first,{status:'Aplicada',appliedAt:'2026-12-09T10:00:00Z',notes:'Contato feito'},200,'a');
+  const rediscovered=recordChanges(fresh(),{jobs:[job],dismissedFeedKeys:[]},seed,300,'b',{discovery:true});
+  const merged=mergeStates(applied,rediscovered);
+  assert.equal(find(merged,job.id).status,'Aplicada');assert.equal(find(merged,job.id).notes,'Contato feito');
+  const deleted=recordChanges(applied,{jobs:[],dismissedFeedKeys:[job.id]},seed,250,'a');
+  assert.equal(mergeStates(deleted,rediscovered).jobs.length,0);
+});
+
 test('deletions survive stale/offline devices and reload; explicit restore remains possible',()=>{
   const a=base(),id=a.jobs[0].id;
   const deleted=recordChanges(a,{jobs:a.jobs.slice(1),dismissedFeedKeys:[id]},seed,300,'phone');
