@@ -1,8 +1,8 @@
-import {SEED_JOBS} from './seed.js';
+import {DAILY_JOBS, SEED_JOBS} from './seed.js';
 import {openResume} from './resume-ui.js';
 import {confirmAction} from './ui.js';
 import {STORAGE_KEY, STATUSES, loadState, saveJobs, serializeJobs, parseBackupState, filterJobs, safeUrl, localDateFromTimestamp, applicationDateForStatus, updateJobStatus, deadlineDays, canApplyToJob} from './store.js';
-import {feedKeys, mergeFeedJobs, requestFeeds} from './feeds.js';
+import {feedKeys, mergeCuratedJobs, mergeFeedJobs, requestFeeds} from './feeds.js';
 import {canonical, bootstrap, recordChanges, createSync} from './sync.js';
 
 const $ = selector => document.querySelector(selector);
@@ -297,7 +297,9 @@ window.addEventListener('storage',event=>{
   catch{warnStorage('Os dados de outra aba não puderam ser lidos. Exporte um backup antes de continuar.');}
   cloud?.schedule();
 });
-render();
+const curated=storageError || !jobs.length ? null : mergeCuratedJobs(jobs,DAILY_JOBS,dismissedFeedKeys,today());
+if(curated?.added)commit(curated.jobs,{discovery:true});
+else render();
 
 cloud=createSync({seed:SEED_JOBS,
   read:()=>{if(storageError)throw new Error('Armazenamento indisponível');return loadState(localStorage,SEED_JOBS);},

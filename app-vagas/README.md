@@ -1,6 +1,6 @@
 # Próximo passo — vagas de TI
 
-Painel pessoal em português, responsivo, com nove vagas e as mensagens de apresentação do levantamento verificado em **09/12/2026**. O currículo original e sua geração de PDF não são alterados.
+Painel pessoal em português, responsivo, com vagas verificadas e mensagens de apresentação. A rodada mais recente é de **10/12/2026**. O currículo original e sua geração de PDF não são alterados.
 
 ## Executar
 
@@ -24,7 +24,7 @@ Para publicar na **Vercel Hobby**, com link independente e senha própria, siga 
 - **Histórico preservado:** a atualização somente acrescenta novos registros (até 2.000 totais); nunca atualiza/remove vaga existente, status, data de candidatura, notas, mensagem ou cadastro manual. Deduplica por ID, URL sem parâmetros de rastreamento e empresa/cargo. Exclusões são lembradas em `dismissedFeedKeys` no mesmo backup versão 1; backups antigos seguem válidos. Importar substitui também esse histórico. Reler armazenamento ao terminar a rede preserva edições feitas durante a consulta; importação ou mudança de aba durante a busca adia a mescla.
 
 - Busca sem distinção de acentos, filtros combinados de modalidade, área e status e ordenação por recomendação, prazo, publicação ou empresa.
-- Áreas: Dados e BI, Automação e Processos, Desenvolvimento e Logística/Operações. A seleção inicial não tem vaga de Desenvolvimento; o filtro mostra o estado vazio e a área está disponível no cadastro.
+- Áreas: Dados e BI, Automação e Processos, Desenvolvimento e Logística/Operações.
 - Modalidades múltiplas são preservadas: HR Path aparece em Remoto e Híbrido. Os detalhes de visitas e dias presenciais continuam visíveis.
 - **Candidatura em um clique:** “Candidatar” abre o portal e registra Aplicada, com data local de acompanhamento. A vaga sai da tela inicial “Novas vagas” e aparece em Candidaturas, preservando notas e histórico. Não envia a candidatura nem confirma o envio: conclua no site da empresa. É possível desfazer no aviso ou voltar o status para Nova. “Ver vaga” não muda status, inclusive em entrevistas e anúncios com prazo encerrado. Candidaturas anteriores/externas precisam ser marcadas como Aplicada manualmente uma vez.
 - Status Nova, Aplicada, Entrevista e Recusada, edição de vagas, cadastro e anotações pessoais. O resumo “Oportunidades salvas” permite ver todos os status; os outros resumos abrem a aba compatível.
@@ -71,7 +71,7 @@ Vagas e status ficam no **localStorage deste navegador e origem**, sob a chave `
 
 Use **Exportar backup** para guardar todas as vagas, mensagens, notas e status. **Importar** valida o arquivo e pede confirmação em um modal em português antes de substituir os dados; não mescla listas e rejeita backups com zero vagas. Uma lista vazia após exclusões explícitas continua válida no armazenamento local. Dados corrompidos não são silenciosamente sobrescritos nem substituídos por uma nova seleção. Uma falha de gravação é informada sem alegar sucesso. Limpar os dados do navegador remove o acompanhamento; mantenha um backup.
 
-`public/seed.js` contém a seleção inicial. As mensagens são transcritas integralmente do arquivo `vagas_jefferson.md` fornecido pelo usuário. Os requisitos e ressalvas do levantamento aparecem no campo de aderência, e as datas de publicação e os prazos são mantidos. A disponibilidade de vagas pode mudar depois da verificação.
+`public/seed.js` contém a seleção inicial e a rodada verificada mais recente. Ao abrir o painel com vagas salvas, a rodada recente acrescenta oportunidades sem alterar o histórico. Vagas duplicadas, descartadas ou vencidas não são acrescentadas. Os requisitos e ressalvas aparecem no campo de aderência; os prazos são exibidos quando divulgados. A disponibilidade de vagas pode mudar depois da verificação.
 
 ## Verificação
 

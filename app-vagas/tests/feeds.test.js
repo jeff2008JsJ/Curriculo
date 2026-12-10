@@ -1,12 +1,31 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {SEED_JOBS} from '../public/seed.js';
+import {DAILY_JOBS,SEED_JOBS} from '../public/seed.js';
 import {loadState,saveJobs,serializeJobs,parseBackupState,validateJobs} from '../public/store.js';
-import {feedKeys,mergeFeedJobs,requestFeeds,FEED_CACHE_KEY} from '../public/feeds.js';
+import {feedKeys,mergeCuratedJobs,mergeFeedJobs,requestFeeds,FEED_CACHE_KEY} from '../public/feeds.js';
 
 const feed={...SEED_JOBS[0],id:'feed-remotive-1',company:'Nova empresa',title:'Junior Data Analyst',url:'https://remotive.com/remote-jobs/1',source:'Remotive',message:'',notes:'',status:'Nova',appliedAt:''};
 const payload={jobs:[feed],sources:[{name:'Remotive',ok:true},{name:'Jobicy',ok:true}],checkedAt:'2026-12-09T12:00:00Z'};
 function storage(){const m=new Map();return {getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,v)};}
+
+test('a seleção diária acrescenta vagas ao histórico sem alterar inscrições, notas ou dispensas',()=>{
+  const [first,dismissed,...remaining]=DAILY_JOBS;
+  const existing=validateJobs([{...first,id:'manual-1',url:first.url+'?utm_source=manual',status:'Aplicada',notes:'Acompanhar',appliedAt:'2026-12-10T12:00:00Z'}]);
+  const blocked=feedKeys(dismissed);
+  const merged=mergeCuratedJobs(existing,DAILY_JOBS,blocked,'2026-12-10');
+  assert.deepEqual(merged.jobs,[...existing,...validateJobs(remaining)]);
+  assert.equal(merged.added,remaining.length);
+  assert.deepEqual(mergeCuratedJobs(merged.jobs,DAILY_JOBS,blocked,'2026-12-10'),{jobs:merged.jobs,added:0,limited:false});
+});
+
+test('uma seleção diária vazia, inválida, vencida ou da Metalfrio não muda as vagas salvas',()=>{
+  const existing=validateJobs([SEED_JOBS[0]]);
+  const dated=DAILY_JOBS.find(job=>job.deadline);
+  const candidates=[null,{...dated,url:'javascript:alert(1)'},{...dated,deadline:'2026-12-09'},{...dated,company:'Metalfrío'}];
+  for(const incoming of [[],candidates]){
+    assert.deepEqual(mergeCuratedJobs(existing,incoming,[],'2026-12-10'),{jobs:existing,added:0,limited:false});
+  }
+});
 
 test('merge only appends: original applications, edits, dates, manual jobs stay byte-for-byte intact',()=>{
   const existing=validateJobs([{...SEED_JOBS[0],status:'Entrevista',notes:'Minha nota',message:'Editada',appliedAt:'2026-12-09T12:00:00Z'},feed]);
@@ -55,7 +74,7 @@ test('deleted items do not return after reload or backup restore; old backups re
 test('Metalfrio, malformed rows and missing attribution are excluded without losing valid jobs',()=>{
   const merged=mergeFeedJobs(SEED_JOBS,[null,{}, {...feed,company:'Metalfrío'}, {...feed,source:''}, {...feed,url:'javascript:alert(1)'},feed]);
   assert.equal(merged.added,1);
-  assert.equal(merged.jobs.length,10);
+  assert.equal(merged.jobs.length,SEED_JOBS.length+1);
 });
 
 test('storage capacity and empty results never truncate saved jobs',()=>{
