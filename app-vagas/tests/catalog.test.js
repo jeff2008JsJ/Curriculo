@@ -90,6 +90,18 @@ test('Brazilian feed listings survive catalog import and visitor storage with th
   assert.equal(validateJobs([{...rows[0],sourceUrl:'https://gupy.io.example/job/abc'}])[0].sourceUrl,'');
 });
 
+test('Metalfrio listings remain searchable and keep their Pandapé attribution only in the public feed',()=>{
+  const url='https://metalfriosolutions.pandape.infojobs.com.br/Detail/123';
+  const row=jobAt('São Paulo, SP, Brasil',{id:'feed-pandapé-123',company:'Metalfrio Solutions',source:'Pandapé',url});
+  assert.deepEqual(mergeFeedJobs([],[row]).jobs,[]);
+  const {jobs}=mergeFeedJobs([],[row],[],{catalog:true});
+  const visible=filterCatalogJobs(jobs,{query:'metalfrio',uf:'SP',city:'sao paulo'});
+  const disk=storage();
+  saveVisitorJobs(disk,visible);
+  assert.deepEqual(loadVisitorJobs(disk).map(job=>[job.source,job.sourceUrl]),[['Pandapé',url]]);
+  assert.equal(validateJobs([{...row,sourceUrl:'https://example.com/Detail/123'}])[0].sourceUrl,'');
+});
+
 test('late bookmark on a fresh/offline device preserves an earlier cloud application and explicit resets still work',()=>{
   const empty={jobs:[],dismissedFeedKeys:[]},job=SEED_JOBS[0],when='2026-12-10T12:00:00.000Z';
   const phone=recordChanges(empty,{...empty,jobs:[{...trackVisitorJob([],job,'Aplicada',when)[0],notes:'A entrevista está combinada'}]},[],100,'phone');
@@ -131,6 +143,7 @@ test('visitor status tracking preserves dates, avoids duplicates, and saved jobs
 test('general catalogue cache and endpoint never reuse profile data or send owner credentials',async()=>{
   const disk=storage(),now=Date.now();disk.setItem(FEED_CACHE_KEY,JSON.stringify({savedAt:now,data:{jobs:SEED_JOBS,sources:[{ok:true}]}}));
   disk.setItem('proximo-passo.catalog.feeds.v2',JSON.stringify({savedAt:now,data:{jobs:SEED_JOBS,sources:[{ok:true}]}}));
+  disk.setItem('proximo-passo.catalog.feeds.v3',JSON.stringify({savedAt:now,data:{jobs:SEED_JOBS,sources:[{ok:true}]}}));
   let calls=0;
   const general={jobs:[],sources:[{name:'Remotive',ok:true}],checkedAt:new Date(now).toISOString()};
   const fetcher=async(url,options)=>{calls++;assert.equal(url,'/api/catalog');assert.equal(options.credentials,'omit');return {ok:true,json:async()=>general};};
