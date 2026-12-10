@@ -1,12 +1,24 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DAILY_JOBS,SEED_JOBS} from '../public/seed.js';
-import {loadState,saveJobs,serializeJobs,parseBackupState,validateJobs} from '../public/store.js';
+import {AREAS,loadState,saveJobs,serializeJobs,parseBackupState,validateJobs} from '../public/store.js';
 import {feedKeys,mergeCuratedJobs,mergeFeedJobs,requestFeeds,FEED_CACHE_KEY} from '../public/feeds.js';
 
 const feed={...SEED_JOBS[0],id:'feed-remotive-1',company:'Nova empresa',title:'Junior Data Analyst',url:'https://remotive.com/remote-jobs/1',source:'Remotive',message:'',notes:'',status:'Nova',appliedAt:''};
 const payload={jobs:[feed],sources:[{name:'Remotive',ok:true},{name:'Jobicy',ok:true}],checkedAt:'2026-12-09T12:00:00Z'};
 function storage(){const m=new Map();return {getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,v)};}
+
+test('um navegador novo carrega a seleção inicial e só acrescenta vagas diárias dentro do prazo',()=>{
+  const initial=loadState(storage(),SEED_JOBS);
+  assert.ok(initial.jobs.every(job=>!DAILY_JOBS.some(daily=>daily.id===job.id)));
+  const onVerificationDay=mergeCuratedJobs(initial.jobs,DAILY_JOBS,initial.dismissedFeedKeys,'2026-12-10');
+  const added=onVerificationDay.jobs.slice(initial.jobs.length);
+  assert.equal(added.length,DAILY_JOBS.length);
+  assert.deepEqual([...new Set(added.map(job=>job.area))].sort(),[...AREAS].sort());
+  assert.ok(added.every(job=>job.status==='Nova' && !job.appliedAt && job.message.length>200));
+  const later=mergeCuratedJobs(initial.jobs,DAILY_JOBS,initial.dismissedFeedKeys,'2027-02-23');
+  assert.deepEqual(later.jobs,[...initial.jobs,...validateJobs(DAILY_JOBS.filter(job=>!job.deadline))]);
+});
 
 test('a seleção diária acrescenta vagas ao histórico sem alterar inscrições, notas ou dispensas',()=>{
   const [first,dismissed,...remaining]=DAILY_JOBS;
@@ -74,7 +86,7 @@ test('deleted items do not return after reload or backup restore; old backups re
 test('Metalfrio, malformed rows and missing attribution are excluded without losing valid jobs',()=>{
   const merged=mergeFeedJobs(SEED_JOBS,[null,{}, {...feed,company:'Metalfrío'}, {...feed,source:''}, {...feed,url:'javascript:alert(1)'},feed]);
   assert.equal(merged.added,1);
-  assert.equal(merged.jobs.length,SEED_JOBS.length+1);
+  assert.equal(merged.jobs.length,10);
 });
 
 test('storage capacity and empty results never truncate saved jobs',()=>{

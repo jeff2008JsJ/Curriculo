@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {DAILY_JOBS, SEED_JOBS} from '../public/seed.js';
+import {SEED_JOBS} from '../public/seed.js';
 import {STORAGE_KEY, AREAS, loadJobs, saveJobs, parseBackup, serializeJobs, validateJobs, filterJobs, safeUrl, localDateFromTimestamp, applicationDateForStatus, updateJobStatus, deadlineDays, canApplyToJob} from '../public/store.js';
 
 function storage() {
@@ -8,11 +8,10 @@ function storage() {
   return {getItem:key=>values.get(key)??null,setItem:(key,value)=>values.set(key,value)};
 }
 
-test('a seleção contém vagas completas e classificadas, sem candidatura automática',()=>{
+test('a seleção contém nove vagas completas e classificadas, sem candidatura automática',()=>{
   const jobs = validateJobs(SEED_JOBS);
-  assert.equal(jobs.length,9+DAILY_JOBS.length);
-  assert.equal(new Set(jobs.map(j=>j.company)).size,jobs.length);
-  assert.deepEqual([...new Set(DAILY_JOBS.map(j=>j.area))].sort(),[...AREAS].sort());
+  assert.equal(jobs.length,9);
+  assert.equal(new Set(jobs.map(j=>j.company)).size,9);
   for(const job of jobs){assert.equal(job.status,'Nova');assert.ok(job.message.length>200);assert.ok(AREAS.includes(job.area));assert.ok(job.url.startsWith('https://'));}
   assert.deepEqual(jobs.find(j=>j.company==='HR Path').modalities,['Remoto','Híbrido']);
 });
@@ -23,7 +22,7 @@ test('status, notas, novas vagas e edições sobrevivem ao recarregamento sem du
   jobs.push({...jobs[0],id:'nova',company:'Nova empresa',area:'Desenvolvimento'});
   saveJobs(disk,jobs);
   const reloaded=loadJobs(disk,SEED_JOBS);
-  assert.equal(reloaded.length,SEED_JOBS.length+1);assert.equal(reloaded[0].status,'Entrevista');assert.equal(reloaded[0].title,'Cargo editado');assert.equal(reloaded[0].notes,'Conversar na segunda');assert.equal(reloaded.at(-1).area,'Desenvolvimento');
+  assert.equal(reloaded.length,10);assert.equal(reloaded[0].status,'Entrevista');assert.equal(reloaded[0].title,'Cargo editado');assert.equal(reloaded[0].notes,'Conversar na segunda');assert.equal(reloaded[9].area,'Desenvolvimento');
   assert.deepEqual(parseBackup(serializeJobs(reloaded)),reloaded);
 });
 
@@ -50,13 +49,13 @@ test('registrar Aplicada move de Novas vagas para Candidaturas e preserva tudo a
   saveJobs(disk,jobs);
   const restored=loadJobs(disk,SEED_JOBS);
   assert.equal(restored.length,jobs.length);
-  assert.equal(filterJobs(restored,{view:'new'}).length,SEED_JOBS.length-1);
+  assert.equal(filterJobs(restored,{view:'new'}).length,8);
   assert.equal(filterJobs(restored,{view:'applications'})[0].id,original.id);
   assert.deepEqual(restored[0],{...original,status:'Aplicada',appliedAt:now,updatedAt:now});
   assert.equal(updateJobStatus(restored[0],'Aplicada'),restored[0]);
   restored[0]=updateJobStatus(restored[0],'Nova','2026-12-09T17:51:00.000Z');
   saveJobs(disk,restored);
-  assert.equal(filterJobs(loadJobs(disk,SEED_JOBS),{view:'new'}).length,SEED_JOBS.length);
+  assert.equal(filterJobs(loadJobs(disk,SEED_JOBS),{view:'new'}).length,9);
   assert.equal(loadJobs(disk,SEED_JOBS)[0].appliedAt,'');
   assert.equal(loadJobs(disk,SEED_JOBS)[0].notes,original.notes);
 });
@@ -109,10 +108,10 @@ test('backup com data de candidatura inválida é rejeitado antes de substituir 
 
 test('busca ignora acentos, combina filtros e inclui vaga com modalidades múltiplas',()=>{
   assert.equal(filterJobs(SEED_JOBS,{query:'automacao',modality:'Remoto',area:'Automação e Processos'})[0].company,'Caju');
-  assert.equal(filterJobs(SEED_JOBS,{modality:'Remoto'}).length,5);
-  assert.equal(filterJobs(SEED_JOBS,{modality:'Híbrido'}).length,10);
+  assert.equal(filterJobs(SEED_JOBS,{modality:'Remoto'}).length,3);
+  assert.equal(filterJobs(SEED_JOBS,{modality:'Híbrido'}).length,5);
   assert.equal(filterJobs(SEED_JOBS,{modality:'Presencial'}).length,2);
-  assert.deepEqual(filterJobs(SEED_JOBS,{area:'Desenvolvimento'}).map(j=>j.company),['SoftExpert','BIP Brasil']);
+  assert.equal(filterJobs(SEED_JOBS,{area:'Desenvolvimento'}).length,0);
   assert.equal(filterJobs(SEED_JOBS,{area:'Logística/Operações'})[0].company,'Nitro');
   assert.equal(filterJobs(SEED_JOBS,{view:'applications'}).length,0);
   assert.equal(filterJobs(SEED_JOBS,{query:'B3',status:'Nova'}).length,1);

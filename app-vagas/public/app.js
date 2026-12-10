@@ -297,9 +297,7 @@ window.addEventListener('storage',event=>{
   catch{warnStorage('Os dados de outra aba não puderam ser lidos. Exporte um backup antes de continuar.');}
   cloud?.schedule();
 });
-const curated=storageError || !jobs.length ? null : mergeCuratedJobs(jobs,DAILY_JOBS,dismissedFeedKeys,today());
-if(curated?.added)commit(curated.jobs,{discovery:true});
-else render();
+render();
 
 cloud=createSync({seed:SEED_JOBS,
   read:()=>{if(storageError)throw new Error('Armazenamento indisponível');return loadState(localStorage,SEED_JOBS);},
@@ -316,7 +314,11 @@ window.addEventListener('online',()=>cloud.run());
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)cloud.run();});
 window.addEventListener('focus',()=>cloud.run());
 setInterval(()=>{if(!document.hidden)cloud.poll();},120000);
-cloud.run();
+cloud.run().finally(()=>{
+  if(storageError || !jobs.length)return;
+  const curated=mergeCuratedJobs(jobs,DAILY_JOBS,dismissedFeedKeys,today());
+  if(curated.added)commit(curated.jobs,{discovery:true});
+});
 
 async function refreshJobs({manual=false}={}) {
   if(refreshing)return;

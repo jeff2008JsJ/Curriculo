@@ -381,6 +381,5 @@ export const SEED_JOBS = [
     ],
     "area": "Dados e BI",
     "deadline": ""
-  },
-  ...DAILY_JOBS
+  }
 ];
