@@ -93,7 +93,9 @@ def brazilian_area_for(title, function=""):
         if re.search(programmer + r"\s+(?:(?:de|da|do)\s+)?(?:transportes?|producao|manutencao|pcp|operacoes)\b", role):
             return "Logística/Operações"
         role = re.sub(programmer, " ", role)
-        if area_for(role) == "Desenvolvimento" or re.search(r"\b(sistemas|aplicativos?|web|java|python|javascript|php|cobol)\b", role):
+        software_context = (r"\b(sistemas|aplicativos?|web|java|python|javascript|php|cobol)\b"
+                            r"|(?<!\w)(?:c#|c\+\+|\.net|node\.js)(?![\w+#])")
+        if area_for(role) == "Desenvolvimento" or re.search(software_context, role):
             return "Desenvolvimento"
     for pattern, area in (
         (r"\b(financ\w*|cobranca|faturamento|tesouraria|contas a (pagar|receber)|controladoria|fiscal)\b", "Finanças e Administração"),
