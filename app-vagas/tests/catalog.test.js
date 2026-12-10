@@ -74,8 +74,8 @@ test('publication windows use feed timestamps, retain day-only listings outside 
     jobAt('Fortaleza, CE, Brasil',{publishedAt:'2026-03-31T14:50:00Z',publishedOn:'2026-03-31'}),
     jobAt('',{publishedAt:'2026-03-30T14:59:59Z',publishedOn:'2026-03-30'}),
     jobAt('',{publishedOn:'2026-03-24'}),
-    jobAt('',{publishedAt:'2026-02-28T15:00:00Z',publishedOn:'2026-02-28'}),
-    jobAt('',{publishedAt:'2026-02-28T14:59:59Z',publishedOn:'2026-02-28'}),
+    jobAt('',{publishedAt:'2026-03-01T15:00:00Z',publishedOn:'2026-03-01'}),
+    jobAt('',{publishedAt:'2026-03-01T14:59:59Z',publishedOn:'2026-03-01'}),
     jobAt('',{publishedOn:''}),
     jobAt('',{publishedOn:'2026-03-31'}),
     jobAt('',{publishedAt:'2026-03-31T15:00:01Z',publishedOn:'2026-03-31'}),
@@ -86,6 +86,17 @@ test('publication windows use feed timestamps, retain day-only listings outside 
   assert.deepEqual(filter('day'),[rows[0],rows[1],rows[2],rows[8]]);
   assert.deepEqual(filter('week'),[...rows.slice(0,5),rows[8]]);
   assert.deepEqual(filter('month'),[...rows.slice(0,6),rows[8]]);
+});
+
+test('the 30-day cutoff does not jump when UTC rolls into March before Brazil',()=>{
+  const now=Date.parse('2026-02-28T22:00:00-03:00');
+  const rows=[
+    jobAt('',{publishedAt:'2026-01-29T22:00:00-03:00',publishedOn:'2026-01-29'}),
+    jobAt('',{publishedAt:'2026-01-29T21:59:59-03:00',publishedOn:'2026-01-29'}),
+    jobAt('',{publishedOn:'2026-01-29'}),
+    jobAt('',{publishedOn:'2026-01-28'}),
+  ];
+  assert.deepEqual(filterCatalogJobs(rows,{period:'month'},now),[rows[0],rows[2]]);
 });
 
 test('catalog imports time of publication without changing personal records or date-only fields',()=>{

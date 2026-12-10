@@ -48,21 +48,11 @@ export function catalogLocationOptions(jobs, selectedUF='') {
 }
 
 const HOUR=60*60*1000;
-const publicationWindows={hour:HOUR,day:24*HOUR,week:7*24*HOUR};
+const publicationWindows={hour:HOUR,day:24*HOUR,week:7*24*HOUR,month:30*24*HOUR};
 const brazilianDate=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'});
 
-function publicationCutoff(period,now) {
-  if(period!=='month')return Object.hasOwn(publicationWindows,period)?now-publicationWindows[period]:null;
-  const date=new Date(now),day=date.getUTCDate();
-  date.setUTCDate(1);
-  date.setUTCMonth(date.getUTCMonth()-1);
-  const lastDay=new Date(Date.UTC(date.getUTCFullYear(),date.getUTCMonth()+1,0)).getUTCDate();
-  date.setUTCDate(Math.min(day,lastDay));
-  return date.getTime();
-}
-
 export function filterCatalogJobs(jobs,{uf='',city='',period='',...filters}={},now=Date.now()) {
-  const cutoff=publicationCutoff(period,now);
+  const cutoff=Object.hasOwn(publicationWindows,period)?now-publicationWindows[period]:null;
   const cutoffDate=cutoff===null?'':brazilianDate.format(cutoff);
   const today=cutoff===null?'':brazilianDate.format(now);
   return filterJobs(jobs,filters).filter(job=>{
