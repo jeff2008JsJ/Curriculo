@@ -18,6 +18,10 @@ export function bootstrap(state,seed=[],now=Date.now()) {
     const fields=Object.fromEntries(JOB_FIELDS.map(field=>[field,original && canonical(job[field])===canonical(original[field])?BASE:[time,'legacy']]));
     // Status and application date are one logical change, never split a transition.
     if(!original || job.status!==original.status || job.appliedAt!==original.appliedAt)fields.status=fields.appliedAt=[time,'legacy'];
+    // An untouched legacy Nova/empty note is a default, not an explicit reset.
+    if(job.status==='Nova' && !job.appliedAt)fields.status=fields.appliedAt=BASE;
+    for(const field of ['notes','message'])if(!job[field])fields[field]=BASE;
+    fields.id=BASE;
     return [job.id,fields];
   }));
   const deleted=Object.fromEntries(checked.dismissedFeedKeys.filter(key=>!key.startsWith('url:') && !key.startsWith('role:') && safeKey(key)).map(id=>[id,[now,'legacy']]));

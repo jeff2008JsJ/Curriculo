@@ -31,6 +31,15 @@ test('concurrent edits merge by field, converge in either order, and keep status
   assert.equal(find(mergeStates(reset,b)).appliedAt,'');
 });
 
+test('legacy feed note edited later cannot turn an earlier application back into Nova',()=>{
+  const feed={...seed[0],id:'feed-jobicy-legacy',source:'Jobicy',sourceUrl:'https://jobicy.com/jobs/legacy'};
+  const phone=bootstrap({jobs:[{...feed,status:'Aplicada',appliedAt:'2026-12-09T10:00:00Z',updatedAt:'2026-12-09T10:00:00Z',message:'Mensagem no celular'}],dismissedFeedKeys:[]},seed);
+  const desktop=bootstrap({jobs:[{...feed,status:'Nova',appliedAt:'',notes:'Anotação posterior',updatedAt:'2026-12-09T12:00:00Z'}],dismissedFeedKeys:[]},seed);
+  const merged=mergeStates(phone,desktop),job=find(merged,feed.id);
+  assert.equal(job.status,'Aplicada');assert.equal(job.appliedAt,'2026-12-09T10:00:00Z');
+  assert.equal(job.notes,'Anotação posterior');assert.equal(job.message,'Mensagem no celular');
+});
+
 test('same-field conflicts have a deterministic latest-edit winner, even with a backwards local clock',()=>{
   const a=edit(base(),{notes:'Mais antiga'},200,'a');
   const b=edit(a,{notes:'Mais recente'},1,'b');
