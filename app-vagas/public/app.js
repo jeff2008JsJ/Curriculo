@@ -1,8 +1,8 @@
-import {SEED_JOBS} from './seed.js';
+import {DAILY_JOBS, SEED_JOBS} from './seed.js';
 import {openResume} from './resume-ui.js';
 import {confirmAction} from './ui.js';
 import {STORAGE_KEY, STATUSES, loadState, saveJobs, serializeJobs, parseBackupState, filterJobs, safeUrl, localDateFromTimestamp, applicationDateForStatus, updateJobStatus, deadlineDays, canApplyToJob} from './store.js';
-import {feedKeys, mergeFeedJobs, requestFeeds} from './feeds.js';
+import {feedKeys, mergeCuratedJobs, mergeFeedJobs, requestFeeds} from './feeds.js';
 import {canonical, bootstrap, recordChanges, createSync} from './sync.js';
 
 const $ = selector => document.querySelector(selector);
@@ -314,7 +314,11 @@ window.addEventListener('online',()=>cloud.run());
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)cloud.run();});
 window.addEventListener('focus',()=>cloud.run());
 setInterval(()=>{if(!document.hidden)cloud.poll();},120000);
-cloud.run();
+cloud.run().finally(()=>{
+  if(storageError || !jobs.length)return;
+  const curated=mergeCuratedJobs(jobs,DAILY_JOBS,dismissedFeedKeys,today());
+  if(curated.added)commit(curated.jobs,{discovery:true});
+});
 
 async function refreshJobs({manual=false}={}) {
   if(refreshing)return;

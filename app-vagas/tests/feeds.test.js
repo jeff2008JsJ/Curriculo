@@ -1,12 +1,43 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {SEED_JOBS} from '../public/seed.js';
-import {loadState,saveJobs,serializeJobs,parseBackupState,validateJobs} from '../public/store.js';
-import {feedKeys,mergeFeedJobs,requestFeeds,FEED_CACHE_KEY} from '../public/feeds.js';
+import {DAILY_JOBS,SEED_JOBS} from '../public/seed.js';
+import {AREAS,loadState,saveJobs,serializeJobs,parseBackupState,validateJobs} from '../public/store.js';
+import {feedKeys,mergeCuratedJobs,mergeFeedJobs,requestFeeds,FEED_CACHE_KEY} from '../public/feeds.js';
 
 const feed={...SEED_JOBS[0],id:'feed-remotive-1',company:'Nova empresa',title:'Junior Data Analyst',url:'https://remotive.com/remote-jobs/1',source:'Remotive',message:'',notes:'',status:'Nova',appliedAt:''};
 const payload={jobs:[feed],sources:[{name:'Remotive',ok:true},{name:'Jobicy',ok:true}],checkedAt:'2026-12-09T12:00:00Z'};
 function storage(){const m=new Map();return {getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,v)};}
+
+test('um navegador novo carrega a seleção inicial e só acrescenta vagas diárias dentro do prazo',()=>{
+  const initial=loadState(storage(),SEED_JOBS);
+  assert.ok(initial.jobs.every(job=>!DAILY_JOBS.some(daily=>daily.id===job.id)));
+  const onVerificationDay=mergeCuratedJobs(initial.jobs,DAILY_JOBS,initial.dismissedFeedKeys,'2026-12-10');
+  const added=onVerificationDay.jobs.slice(initial.jobs.length);
+  assert.equal(added.length,DAILY_JOBS.length);
+  assert.deepEqual([...new Set(added.map(job=>job.area))].sort(),[...AREAS].sort());
+  assert.ok(added.every(job=>job.status==='Nova' && !job.appliedAt && job.message.length>200));
+  const later=mergeCuratedJobs(initial.jobs,DAILY_JOBS,initial.dismissedFeedKeys,'2027-02-23');
+  assert.deepEqual(later.jobs,[...initial.jobs,...validateJobs(DAILY_JOBS.filter(job=>!job.deadline))]);
+});
+
+test('a seleção diária acrescenta vagas ao histórico sem alterar inscrições, notas ou dispensas',()=>{
+  const [first,dismissed,...remaining]=DAILY_JOBS;
+  const existing=validateJobs([{...first,id:'manual-1',url:first.url+'?utm_source=manual',status:'Aplicada',notes:'Acompanhar',appliedAt:'2026-12-10T12:00:00Z'}]);
+  const blocked=feedKeys(dismissed);
+  const merged=mergeCuratedJobs(existing,DAILY_JOBS,blocked,'2026-12-10');
+  assert.deepEqual(merged.jobs,[...existing,...validateJobs(remaining)]);
+  assert.equal(merged.added,remaining.length);
+  assert.deepEqual(mergeCuratedJobs(merged.jobs,DAILY_JOBS,blocked,'2026-12-10'),{jobs:merged.jobs,added:0,limited:false});
+});
+
+test('uma seleção diária vazia, inválida, vencida ou da Metalfrio não muda as vagas salvas',()=>{
+  const existing=validateJobs([SEED_JOBS[0]]);
+  const dated=DAILY_JOBS.find(job=>job.deadline);
+  const candidates=[null,{...dated,url:'javascript:alert(1)'},{...dated,deadline:'2026-12-09'},{...dated,company:'Metalfrío'}];
+  for(const incoming of [[],candidates]){
+    assert.deepEqual(mergeCuratedJobs(existing,incoming,[],'2026-12-10'),{jobs:existing,added:0,limited:false});
+  }
+});
 
 test('merge only appends: original applications, edits, dates, manual jobs stay byte-for-byte intact',()=>{
   const existing=validateJobs([{...SEED_JOBS[0],status:'Entrevista',notes:'Minha nota',message:'Editada',appliedAt:'2026-12-09T12:00:00Z'},feed]);

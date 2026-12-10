@@ -11,7 +11,7 @@ export function feedKeys(job) {
   return [job.id,`url:${url.href}`,`role:${normalize(job.company)}|${normalize(job.title)}`];
 }
 
-export function mergeFeedJobs(current, incoming, dismissedFeedKeys=[]) {
+function mergeDiscoveredJobs(current, incoming, dismissedFeedKeys, prepare) {
   // Never update or remove existing records, even if the provider changes them.
   const blocked=new Set(dismissedFeedKeys);
   const known=new Set(current.flatMap(feedKeys));
@@ -19,8 +19,8 @@ export function mergeFeedJobs(current, incoming, dismissedFeedKeys=[]) {
   let limited=false;
   for(const raw of incoming) {
     try {
-      const [job]=validateJobs([{...raw,status:'Nova',notes:'',message:'',appliedAt:'',updatedAt:''}]);
-      if(!job.source || !job.id.startsWith(`feed-${job.source.toLowerCase()}-`))continue;
+      const job=prepare(raw);
+      if(!job)continue;
       if(normalize(`${job.company} ${job.title} ${job.url}`).includes('metalfrio'))continue;
       const keys=feedKeys(job);
       if(keys.some(key=>blocked.has(key) || known.has(key)))continue;
@@ -29,6 +29,20 @@ export function mergeFeedJobs(current, incoming, dismissedFeedKeys=[]) {
     }catch{/* A malformed upstream row must not touch valid saved records. */}
   }
   return {jobs:[...current,...added],added:added.length,limited};
+}
+
+export function mergeFeedJobs(current, incoming, dismissedFeedKeys=[]) {
+  return mergeDiscoveredJobs(current,incoming,dismissedFeedKeys,raw=>{
+    const [job]=validateJobs([{...raw,status:'Nova',notes:'',message:'',appliedAt:'',updatedAt:''}]);
+    return job.source && job.id.startsWith(`feed-${job.source.toLowerCase()}-`) ? job : null;
+  });
+}
+
+export function mergeCuratedJobs(current, incoming, dismissedFeedKeys, today) {
+  return mergeDiscoveredJobs(current,incoming,dismissedFeedKeys,raw=>{
+    const [job]=validateJobs([raw]);
+    return !job.deadline || job.deadline>=today ? job : null;
+  });
 }
 
 export async function requestFeeds(storage, fetcher=fetch, now=Date.now()) {
