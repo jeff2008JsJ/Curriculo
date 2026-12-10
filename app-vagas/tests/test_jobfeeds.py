@@ -295,6 +295,8 @@ class BrazilianCatalogTest(unittest.TestCase):
             {"name": "Auxiliar para Pessoas com Deficiência"},
             {"description": "<strong>Vaga afirmativa</strong> para pessoas com defici&ecirc;ncia."},
             {"description": "Esta oportunidade é também aberta a PCDs."},
+            {"description": "As vagas estão abertas para pessoas com deficiência."},
+            {"description": "Oportunidades exclusivas para PCD."},
         ):
             with self.subTest(change=change):
                 self.assertIs(jobfeeds.normalize_brazilian_job(GUPY_SOURCE, {**GUPY_ROW, **change})["pcd"], True)
@@ -304,6 +306,7 @@ class BrazilianCatalogTest(unittest.TestCase):
             {"description": "Nossos valores incluem a inclusão de pessoas com deficiência."},
             {"description": "Acompanhar atendimentos a pessoas com deficiência."},
             {"description": "A vaga não é destinada a PCD."},
+            {"description": "Estas vagas não estão abertas para pessoas com deficiência."},
         ):
             with self.subTest(change=change):
                 self.assertIs(jobfeeds.normalize_brazilian_job(GUPY_SOURCE, {**GUPY_ROW, **change})["pcd"], False)

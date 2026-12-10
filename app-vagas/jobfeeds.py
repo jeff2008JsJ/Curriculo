@@ -160,7 +160,8 @@ def job_dates(published, expires, *, ignore_epoch=False):
 PCD_AUDIENCE = r"\b(?:pcds?|pesso(?:a|as) com deficiencia)\b"
 PCD_TITLE_EXCLUSION = re.compile(r"\b(?:exceto|nao (?:destinad[ao]s?|abert[ao]s?|indicad[ao]s?) (?:a|para))\s+" + PCD_AUDIENCE)
 PCD_DESCRIPTION = re.compile(
-    r"\b(?:vaga|oportunidade)\s+(?:(?:e|tambem)\s+)*(?:afirmativa|exclusiva|reservada|destinada|aberta)"
+    r"\b(?:vagas?|oportunidades?)\s+(?:(?:e|sao|esta|estao|tambem)\s+)*"
+    r"(?:afirmativa|exclusiva|reservada|destinada|aberta)s?"
     r"\s+(?:a|para)\s+" + PCD_AUDIENCE
 )
 
