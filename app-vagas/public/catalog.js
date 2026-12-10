@@ -12,7 +12,7 @@ const escape=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&
 const ACCOUNT_EVENT='proximo-passo.account.changed';
 const accountKey=value=>value?.key??value?.username;
 const deleteDialog=$('#delete-account-dialog');
-const defaultFilters={query:'',area:'Todas',modality:'Todas',uf:'',city:'',status:'Todos'};
+const defaultFilters={query:'',area:'Todas',modality:'Todas',uf:'',city:'',status:'Todos',pcdOnly:false};
 const filters={...defaultFilters};
 let catalog=[], state={jobs:[],dismissedFeedKeys:[]}, account=null, key=VISITOR_KEY, writable=true;
 let view='explore', refreshing=false, cloud=null, epoch=0, timer, accountBusy=false;
@@ -37,7 +37,7 @@ function card(job) {
   const item=saved||job;
   const initials=item.company.split(/\s+/).slice(0,2).map(word=>word[0]).join('');
   const source=item.sourceUrl||item.url;
-  return `<article class="job-card" data-job="${escape(item.id)}"><div class="card-content"><div class="company-line"><span class="company-mark" aria-hidden="true">${escape(initials)}</span><span>${escape(item.company)}</span></div><h3>${escape(item.title)}</h3><p class="location">${escape(item.location)}</p><div class="tags"><span class="tag">${escape(item.modalities.join(' / '))}</span><span class="tag area">${escape(item.area)}</span>${saved?`<span class="tag">${escape(saved.status)}</span>`:''}</div><p class="source">Fonte: <a href="${escape(safeUrl(source))}" target="_blank" rel="noopener noreferrer">${escape(item.source||'Anúncio original')} ↗</a>${item.publishedOn?` · ${escape(item.publishedOn.split('-').reverse().join('/'))}`:''}</p>${item.appliedAt?`<p class="source">Candidatura registrada em ${escape(new Date(item.appliedAt).toLocaleDateString('pt-BR'))}</p>`:''}${item.deadline?`<p class="source">Prazo informado: ${escape(item.deadline.split('-').reverse().join('/'))}</p>`:''}</div><div class="card-actions">${view==='saved'?`<label class="sr-only" for="status-${escape(item.id)}">Status de ${escape(item.title)}</label><select id="status-${escape(item.id)}" class="status-select" data-action="status">${STATUSES.map(status=>`<option${status===item.status?' selected':''}>${status}</option>`).join('')}</select>`:`<button type="button" class="button ${saved?'secondary':'primary'}" data-action="save"${saved?' disabled':''}>${saved?'Salva em Minhas vagas':'Salvar vaga'}</button>`}<a class="button secondary" href="${escape(safeUrl(item.url))}" target="_blank" rel="noopener noreferrer" data-action="apply">${canApplyToJob(item,today())?'Candidatar ↗':'Ver anúncio ↗'}</a>${view==='saved'?'<button class="text-button remove" type="button" data-action="remove">Remover</button>':''}<button type="button" class="text-button" data-action="resume">Adaptar currículo com IA</button></div></article>`;
+  return `<article class="job-card" data-job="${escape(item.id)}"><div class="card-content"><div class="company-line"><span class="company-mark" aria-hidden="true">${escape(initials)}</span><span>${escape(item.company)}</span></div><h3>${escape(item.title)}</h3><p class="location">${escape(item.location)}</p><div class="tags"><span class="tag">${escape(item.modalities.join(' / '))}</span><span class="tag area">${escape(item.area)}</span>${job.pcd===true?'<span class="tag tag-pcd">PCD</span>':''}${saved?`<span class="tag">${escape(saved.status)}</span>`:''}</div><p class="source">Fonte: <a href="${escape(safeUrl(source))}" target="_blank" rel="noopener noreferrer">${escape(item.source||'Anúncio original')} ↗</a>${item.publishedOn?` · ${escape(item.publishedOn.split('-').reverse().join('/'))}`:''}</p>${item.appliedAt?`<p class="source">Candidatura registrada em ${escape(new Date(item.appliedAt).toLocaleDateString('pt-BR'))}</p>`:''}${item.deadline?`<p class="source">Prazo informado: ${escape(item.deadline.split('-').reverse().join('/'))}</p>`:''}</div><div class="card-actions">${view==='saved'?`<label class="sr-only" for="status-${escape(item.id)}">Status de ${escape(item.title)}</label><select id="status-${escape(item.id)}" class="status-select" data-action="status">${STATUSES.map(status=>`<option${status===item.status?' selected':''}>${status}</option>`).join('')}</select>`:`<button type="button" class="button ${saved?'secondary':'primary'}" data-action="save"${saved?' disabled':''}>${saved?'Salva em Minhas vagas':'Salvar vaga'}</button>`}<a class="button secondary" href="${escape(safeUrl(item.url))}" target="_blank" rel="noopener noreferrer" data-action="apply">${canApplyToJob(item,today())?'Candidatar ↗':'Ver anúncio ↗'}</a>${view==='saved'?'<button class="text-button remove" type="button" data-action="remove">Remover</button>':''}<button type="button" class="text-button" data-action="resume">Adaptar currículo com IA</button></div></article>`;
 }
 function renderLocationFilters(jobs) {
   const {ufs,cities}=catalogLocationOptions(jobs,filters.uf);
@@ -61,6 +61,8 @@ function render() {
   $('#list-heading').textContent=view==='saved'?'Minhas vagas':'Explore oportunidades';
   $('#list-eyebrow').textContent=view==='saved'?(account?`ESPAÇO DE ${account.name.toLocaleUpperCase('pt-BR')}`:'SEU ACOMPANHAMENTO NESTE NAVEGADOR'):'UM MUNDO DE POSSIBILIDADES';
   $('#status-field').hidden=view!=='saved';$('#export-saved').hidden=view!=='saved';
+  $('#pcd-filter').hidden=view==='saved';
+  $('#pcd-filter').setAttribute('aria-pressed',String(filters.pcdOnly));
   $('#result-count').textContent=`${visible.length} ${visible.length===1?'vaga encontrada':'vagas encontradas'}`;
   $('#clear-filters').hidden=Object.keys(filters).every(key=>filters[key]===defaultFilters[key]);
   $('#empty-state').hidden=visible.length>0;
@@ -71,6 +73,7 @@ function render() {
 $('#area-filter').innerHTML+=AREAS.map(area=>`<option>${escape(area)}</option>`).join('');
 $('#modality-filter').append(...MODALITIES.map(modality=>new Option(modality)));
 $('#search').addEventListener('input',event=>{filters.query=event.target.value;render();});
+$('#pcd-filter').addEventListener('click',()=>{filters.pcdOnly=!filters.pcdOnly;render();});
 $('#area-filter').addEventListener('change',event=>{filters.area=event.target.value;render();});
 $('#modality-filter').addEventListener('change',event=>{filters.modality=event.target.value;render();});
 $('#uf-filter').addEventListener('change',event=>{filters.uf=event.target.value;filters.city='';render();});

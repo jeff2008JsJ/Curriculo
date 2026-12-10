@@ -8,6 +8,25 @@ import {createSync,recordChanges,mergeStates} from '../public/sync.js';
 const storage=()=>{const values=new Map();return {getItem:key=>values.get(key)??null,setItem:(key,value)=>values.set(key,value)};};
 const jobAt=(location,fields={})=>({...SEED_JOBS[0],location,modalities:['Presencial'],title:'Auxiliar de Logística',area:'Logística/Operações',...fields});
 
+test('PCD only combines with catalog filters and ignores non-boolean markers',()=>{
+  const location='São Paulo, SP, Brasil';
+  const match=jobAt(location,{pcd:true});
+  const jobs=[match,jobAt(location,{pcd:false}),jobAt(location,{pcd:'true'}),jobAt(location),
+    jobAt('Campinas, SP, Brasil',{pcd:true}),jobAt('São Paulo, AL, Brasil',{pcd:true}),
+    jobAt(location,{pcd:true,title:'Conferente'}),jobAt(location,{pcd:true,modalities:['Híbrido']}),
+    jobAt(location,{pcd:true,area:'Finanças e Administração'})];
+  const fields={query:'auxiliar',area:'Logística/Operações',modality:'Presencial',uf:'SP',city:'sao paulo'};
+  assert.deepEqual(filterCatalogJobs(jobs,{...fields,pcdOnly:true}),[match]);
+  assert.deepEqual(filterCatalogJobs(jobs,fields),jobs.slice(0,4));
+});
+
+test('catalog feed merge normalizes PCD without changing personal job records',()=>{
+  const raw=[true,'true',undefined].map((pcd,index)=>({...SEED_JOBS[0],pcd,
+    id:`feed-remotive-${index}`,title:`Analista ${index}`,source:'Remotive',url:`https://remotive.com/jobs/${index}`}));
+  assert.deepEqual(mergeFeedJobs([],raw,[],{catalog:true}).jobs.map(job=>job.pcd),[true,false,false]);
+  assert.ok(mergeFeedJobs([],raw).jobs.every(job=>!Object.hasOwn(job,'pcd')));
+});
+
 test('state and city options use normalized Brazilian names and include remote separately',()=>{
   const jobs=[
     jobAt('Sao Paulo, SP, Brazil'),
@@ -144,6 +163,7 @@ test('general catalogue cache and endpoint never reuse profile data or send owne
   const disk=storage(),now=Date.now();disk.setItem(FEED_CACHE_KEY,JSON.stringify({savedAt:now,data:{jobs:SEED_JOBS,sources:[{ok:true}]}}));
   disk.setItem('proximo-passo.catalog.feeds.v2',JSON.stringify({savedAt:now,data:{jobs:SEED_JOBS,sources:[{ok:true}]}}));
   disk.setItem('proximo-passo.catalog.feeds.v3',JSON.stringify({savedAt:now,data:{jobs:SEED_JOBS,sources:[{ok:true}]}}));
+  disk.setItem('proximo-passo.catalog.feeds.v4',JSON.stringify({savedAt:now,data:{jobs:SEED_JOBS,sources:[{ok:true}]}}));
   let calls=0;
   const general={jobs:[],sources:[{name:'Remotive',ok:true}],checkedAt:new Date(now).toISOString()};
   const fetcher=async(url,options)=>{calls++;assert.equal(url,'/api/catalog');assert.equal(options.credentials,'omit');return {ok:true,json:async()=>general};};
