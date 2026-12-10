@@ -83,11 +83,11 @@ export function mergeStates(left,right) {
   return bootstrap({jobs,dismissedFeedKeys:[...new Set([...a.dismissedFeedKeys,...b.dismissedFeedKeys])].sort(),sync:{version:1,clocks,deleted}});
 }
 
-export function createSync({read,write,status,seed,fetcher=fetch}) {
+export function createSync({read,write,status,seed,fetcher=fetch,endpoint='/api/sync',account}) {
   let busy=false,pending=false,timer,configured=true;
-  const headers={'X-Requested-With':'ProximoPasso','Content-Type':'application/json'};
+  const headers={'X-Requested-With':'ProximoPasso','Content-Type':'application/json',...(account?{'X-Account':account}:{})};
   async function request(method,body){
-    const response=await fetcher('/api/sync',{method,headers,cache:'no-store',signal:AbortSignal.timeout(25000),...(body?{body:JSON.stringify(body)}:{})});
+    const response=await fetcher(endpoint,{method,headers,cache:'no-store',signal:AbortSignal.timeout(25000),...(body?{body:JSON.stringify(body)}:{})});
     if(response.status===409)return {conflict:true};
     if(!response.ok)throw new Error('Nuvem indisponível');
     return response.json();

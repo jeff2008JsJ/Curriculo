@@ -93,12 +93,12 @@ def open_blob(request):
     return build_opener(NoRedirect()).open(request, timeout=15)
 
 
-def read_state():
+def read_state(*, path=PATH, validator=validate_state):
     config = configuration()
     if not config:
         return {"configured": False}
     token, store = config
-    request = Request(f"https://{store}.private.blob.vercel-storage.com/{PATH}?cache=0", headers={"Authorization": "Bearer " + token})
+    request = Request(f"https://{store}.private.blob.vercel-storage.com/{path}?cache=0", headers={"Authorization": "Bearer " + token})
     try:
         with open_blob(request) as response:
             raw = response.read(MAX_SYNC_BYTES + 1)
@@ -107,14 +107,14 @@ def read_state():
             revision = response.headers.get("ETag")
             if not revision:
                 raise ValueError("Nuvem sem revisão.")
-            return {"configured": True, "state": validate_state(json.loads(raw)), "revision": revision}
+            return {"configured": True, "state": validator(json.loads(raw)), "revision": revision}
     except HTTPError as error:
         if error.code == 404:
             return {"configured": True, "state": None, "revision": None}
         raise
 
 
-def write_state(payload):
+def write_state(payload, *, path=PATH, validator=validate_state):
     config = configuration()
     if not config:
         return {"configured": False}
@@ -123,7 +123,7 @@ def write_state(payload):
     revision = payload["revision"]
     if revision is not None and (not isinstance(revision, str) or not 1 <= len(revision) <= 200 or re.search(r"[\x00-\x1f\x7f]", revision)):
         raise ValueError("Revisão inválida.")
-    state = validate_state(payload.get("state"))
+    state = validator(payload.get("state"))
     token, _ = config
     headers = {"Authorization": "Bearer " + token, "x-api-version": "13", "x-vercel-blob-access": "private",
                "x-content-type": "application/json", "x-add-random-suffix": "0", "x-allow-overwrite": "1" if revision else "0"}
@@ -132,7 +132,7 @@ def write_state(payload):
     raw = json.dumps(state, ensure_ascii=False).encode()
     if len(raw) > MAX_SYNC_BYTES:
         raise ValueError("Estado excede 3 MB; mantenha o backup local.")
-    request = Request("https://blob.vercel-storage.com/?" + urlencode({"pathname": PATH}), data=raw, headers=headers, method="PUT")
+    request = Request("https://blob.vercel-storage.com/?" + urlencode({"pathname": path}), data=raw, headers=headers, method="PUT")
     try:
         with open_blob(request) as response:
             result = json.loads(response.read(10000))

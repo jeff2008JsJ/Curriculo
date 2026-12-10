@@ -1,7 +1,7 @@
 import {DAILY_JOBS, SEED_JOBS} from './seed.js';
 import {openResume} from './resume-ui.js';
 import {confirmAction} from './ui.js';
-import {STORAGE_KEY, STATUSES, loadState, saveJobs, serializeJobs, parseBackupState, filterJobs, safeUrl, localDateFromTimestamp, applicationDateForStatus, updateJobStatus, deadlineDays, canApplyToJob} from './store.js';
+import {STORAGE_KEY, STATUSES, AREAS, loadState, saveJobs, serializeJobs, parseBackupState, filterJobs, safeUrl, localDateFromTimestamp, applicationDateForStatus, updateJobStatus, deadlineDays, canApplyToJob} from './store.js';
 import {feedKeys, mergeCuratedJobs, mergeFeedJobs, requestFeeds} from './feeds.js';
 import {canonical, bootstrap, recordChanges, createSync} from './sync.js';
 
@@ -12,7 +12,9 @@ const dateLabel = value => value ? new Intl.DateTimeFormat('pt-BR', {day:'2-digi
 const today = () => {const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;};
 let jobs = [], editId = null, messageId = null, storageError = false, toastTimer;
 let dismissedFeedKeys=[], refreshing=false, storageRevision=0, cloud;
-const filters = {query:'', modality:'Todas', status:'Todos', area:'Todas', view:'new'};
+const filters = {query:'', modality:'Todas', status:'Todos', area:'Todas', view:'all'};
+$('#area-filter').innerHTML='<option value="Todas">Todas as áreas</option>'+AREAS.map(area=>`<option>${escape(area)}</option>`).join('');
+$('#job-form [name="area"]').innerHTML=AREAS.map(area=>`<option>${escape(area)}</option>`).join('');
 $('#job-form').noValidate=true;
 document.querySelectorAll('a[href="./curriculo.pdf"]').forEach(link=>link.download='Curriculo_Jerfferson_de_Carvalho_Santos.pdf');
 const mobileHelp=$('#help-button').cloneNode(true);mobileHelp.id='mobile-help';mobileHelp.textContent='Como usar o painel';$('.topbar').append(mobileHelp);
@@ -94,7 +96,7 @@ function card(job) {
 
 function render() {
   $('#stat-total').textContent = jobs.length;
-  $('#nav-all').textContent = filterJobs(jobs,{view:'new'}).length;
+  $('#nav-all').textContent = jobs.length;
   $('#total-badge').textContent=filterJobs(jobs,{view:filters.view}).length;
   const availableStatuses=filters.view==='new'?['Nova']:filters.view==='interviews'?['Entrevista']:filters.view==='applications'?STATUSES.filter(s=>s!=='Nova'):STATUSES;
   if(filters.view==='interviews' || (filters.status!=='Todos' && !availableStatuses.includes(filters.status)))filters.status='Todos';
@@ -110,7 +112,7 @@ function render() {
   $('#job-list').innerHTML = visible.map(card).join('');
   $('#empty-state').hidden = visible.length > 0;
   $('#result-count').textContent = `${visible.length} ${visible.length===1?'vaga encontrada':'vagas encontradas'}`;
-  $('#list-heading').firstChild.textContent = filters.view === 'applications' ? 'Suas candidaturas ' : filters.view === 'interviews' ? 'Suas entrevistas ' : filters.view==='new'?'Novas vagas ':'Todas as vagas ';
+  $('#list-heading').firstChild.textContent = filters.view === 'applications' ? 'Suas candidaturas ' : filters.view === 'interviews' ? 'Suas entrevistas ' : filters.view==='new'?'Novas vagas ':'Minhas vagas ';
   $('#list-subtitle').textContent = filters.view === 'applications' ? 'Acompanhe as oportunidades em que você já deu o primeiro passo.' : filters.view === 'interviews' ? 'Prepare-se para as conversas que podem abrir novas portas.' : filters.view==='new'?'Ao candidatar, a vaga vai para Candidaturas sem perder seu histórico.':'Todas as oportunidades salvas, em qualquer etapa.';
   $('#clear-filters').hidden = !(filters.query || filters.modality!=='Todas' || filters.status!=='Todos' || filters.area!=='Todas');
   document.querySelectorAll('[data-view]').forEach(b => { b.classList.toggle('active',b.dataset.view===filters.view); if(b.dataset.view===filters.view)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current'); });

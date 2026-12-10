@@ -147,7 +147,7 @@ class HTTPTest(unittest.TestCase):
             self.assertEqual(status, 503)
             self.assertIn("APP_PASSWORD", json.loads(data)["error"])
             connection = HTTPConnection("127.0.0.1", self.server.server_port, timeout=5)
-            connection.request("GET", "/")
+            connection.request("GET", "/painel")
             response = connection.getresponse()
             self.assertEqual(response.status, 503)
             response.read()
@@ -172,7 +172,7 @@ class HTTPTest(unittest.TestCase):
             self.assertEqual(self.request("/api/resume/base", {"job": JOB}, headers)[0], 200)
             for method, auth, expected in (("GET", None, 401), ("GET", authorization, 200), ("HEAD", authorization, 200)):
                 connection = HTTPConnection("127.0.0.1", self.server.server_port, timeout=5)
-                connection.request(method, "/", headers={"Authorization": auth} if auth else {})
+                connection.request(method, "/painel", headers={"Authorization": auth} if auth else {})
                 response = connection.getresponse()
                 self.assertEqual(response.status, expected)
                 data = response.read()

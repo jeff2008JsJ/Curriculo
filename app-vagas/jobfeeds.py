@@ -46,7 +46,25 @@ def area_for(title):
     return None
 
 
-def normalize_job(source, raw):
+def catalog_area_for(title, category=""):
+    area = area_for(title)
+    if area:
+        return area
+    value = normalized(f"{title} {category}")
+    for pattern, label in (
+        (r"marketing|communication|comunicacao|\bseo\b|content|conteudo", "Marketing e Comunicação"),
+        (r"sales|vendas|comercial|account executive|business development", "Vendas e Comercial"),
+        (r"support|suporte|customer|atendimento|success", "Atendimento e Suporte"),
+        (r"design|\bux\b|\bui\b", "Design"),
+        (r"finance|financ|accounting|accountant|contabil|administr|legal", "Finanças e Administração"),
+        (r"human resources|recursos humanos|recruit|talent|people|\bhr\b", "Recursos Humanos"),
+    ):
+        if re.search(pattern, value):
+            return label
+    return "Outras áreas"
+
+
+def normalize_job(source, raw, *, catalog=False):
     if not isinstance(raw, dict):
         return None
     remotive = source == "Remotive"
@@ -61,12 +79,13 @@ def normalize_job(source, raw):
         return None
     if "metalfrio" in normalized(" ".join((company, title, url))):
         return None
-    area = area_for(title)
+    category = text(raw.get("category") if remotive else raw.get("jobIndustry"), 200)
+    area = catalog_area_for(title, category) if catalog else area_for(title)
     if not company or not title or not raw.get("id") or not area or not eligible_location(location):
         return None
-    if re.search(r"\b(senior|sr|lead|staff|principal|director|manager|gerente|head)\b", normalized(title)):
+    if not catalog and re.search(r"\b(senior|sr|lead|staff|principal|director|manager|gerente|head)\b", normalized(title)):
         return None
-    if not remotive and any(level in {"senior", "director"} for level in raw.get("jobLevelSlugs", []) if isinstance(level, str)):
+    if not catalog and not remotive and any(level in {"senior", "director"} for level in raw.get("jobLevelSlugs", []) if isinstance(level, str)):
         return None
     published = str(raw.get("publication_date" if remotive else "pubDate") or "")[:10]
     expires = str(raw.get("expiryDate") or "")[:10]
@@ -85,7 +104,7 @@ def normalize_job(source, raw):
         "appliedAt": "", "updatedAt": "", "publishedOn": published, "deadline": expires,
         "verifiedOn": "", "publicationNote": f"Publicação informada por {source}",
         "featured": False, "source": source,
-        "fit": f"Encontrada na API pública {source}. Confira idioma, nível, elegibilidade no Brasil e disponibilidade no anúncio; não é uma verificação manual.",
+        "fit": f"Encontrada na API pública {source}. Confira idioma, nível, elegibilidade no Brasil e disponibilidade no anúncio; não é uma verificação manual." + (" Catálogo geral, sem seleção por perfil." if catalog else ""),
     }
 
 
@@ -101,10 +120,12 @@ def fetch_source(source):
     jobs = []
     for item in payload["jobs"][:250]:
         try:
-            job = normalize_job(source, item)
+            job = normalize_job(source, item, catalog=True)
         except (ValueError, TypeError, AttributeError):
             job = None  # An invalid row must not discard other results.
         if job:
+            # Both views share one upstream fetch/cache, not twice the API traffic.
+            job["_profileEligible"] = normalize_job(source, item) is not None
             jobs.append(job)
     return jobs
 
@@ -128,10 +149,12 @@ def source_result(source):
         return result
 
 
-def discover_jobs():
+def discover_jobs(*, catalog=False):
     with ThreadPoolExecutor(max_workers=2) as pool:
         results = list(pool.map(source_result, SOURCES))
-    jobs = [job for result in results for job in result["jobs"]]
+    jobs = [{k: v for k, v in job.items() if k != "_profileEligible"}
+            for result in results for job in result["jobs"]
+            if catalog or job.get("_profileEligible", True)]
     return {
         "jobs": jobs, "sources": [{k: v for k, v in result.items() if k != "jobs"} for result in results],
         "checkedAt": min((r["checkedAt"] for r in results if r["ok"]), default=datetime.now(timezone.utc).isoformat()),

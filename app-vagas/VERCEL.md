@@ -4,6 +4,8 @@ O plano **Hobby é gratuito para uso pessoal**, dentro dos limites da Vercel, e 
 
 ## Publicação pelo navegador
 
+**Catálogo compartilhável e contas:** após publicar esta revisão, a raiz `/` é pública e o painel de Jefferson passa a `/painel` com a mesma senha. Cadastro/login dos visitantes usam o Blob privado existente; preserve `APP_PASSWORD`, `GEMINI_API_KEY` e `BLOB_READ_WRITE_TOKEN`. Não há variável extra. Senhas usam scrypt e sessões de 7 dias são HttpOnly/Secure/SameSite; o catálogo não oferece a IA ou o currículo de Jefferson. Dados e credenciais das contas ficam em caminhos privados separados do documento original. Não copie contas de Production para Preview e acompanhe a quota de operações do Blob. O deploy inclui `accounts.py` explicitamente.
+
 1. Use a branch `main` com as alterações desejadas incorporadas antes de importar o projeto. Este procedimento não mescla PRs automaticamente.
 2. Entre em [vercel.com/signup](https://vercel.com/signup) usando **Continue with GitHub**. Escolha a conta pessoal/plano **Hobby**, não Pro nem teste do Pro.
 3. Abra [vercel.com/new](https://vercel.com/new), encontre **jeff2008JsJ/Curriculo** e clique em **Import**. Se não aparecer, autorize a integração GitHub da Vercel para esse repositório.

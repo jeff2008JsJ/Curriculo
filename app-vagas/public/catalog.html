@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#1f3a5f">
+  <meta name="description" content="Explore vagas remotas de várias áreas e acompanhe suas oportunidades no seu próprio navegador, sem cadastro.">
+  <title>Próximo passo · Explore oportunidades</title>
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="stylesheet" href="/catalog.css">
+  <script type="module" src="/catalog.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#catalog-main">Ir para as vagas</a>
+  <header class="site-header"><a class="brand" href="/" aria-label="Próximo passo, início"><span aria-hidden="true">↗</span> próximo passo</a><div class="account-links"><button id="open-account" class="text-button" type="button">Entrar / Criar conta</button><button id="logout" class="text-button" type="button" hidden>Sair</button><a class="private-link" href="/painel">Painel privado de Jefferson <span aria-hidden="true">↗</span></a></div></header>
+  <main id="catalog-main">
+    <section class="hero"><div><p class="eyebrow">OPORTUNIDADES, SEM COMPLICAÇÃO</p><h1>Seu próximo passo<br>pode estar aqui.</h1><p>Explore vagas de várias áreas, salve o que interessa e acompanhe suas candidaturas. Sem cadastro, no seu ritmo.</p></div><div class="hero-aside"><span class="hero-symbol" aria-hidden="true">↗</span><strong>Um link para compartilhar.<br>Um caminho para cada pessoa.</strong><button id="share-catalog" class="button secondary" type="button">Copiar link do catálogo</button></div></section>
+    <nav class="view-tabs" aria-label="Catálogo e acompanhamento"><button data-view="explore" class="active" aria-current="page">Explorar vagas <span id="catalog-count">—</span></button><button data-view="saved">Minhas vagas <span id="saved-count">0</span></button></nav>
+    <div class="privacy-note"><strong>Seu acompanhamento é só seu.</strong> Entre com sua conta para sincronizar entre aparelhos. Sem conta, as vagas ficam apenas neste navegador. O painel privado de Jefferson é separado.<p id="member-sync-state" role="status" aria-live="polite">Você está navegando sem conta.</p><button id="sync-member" class="text-button" type="button" hidden>Sincronizar minhas vagas</button></div>
+    <section class="discovery"><div><h2>Remotas, em diferentes áreas e níveis</h2><p>Fontes públicas Remotive e Jobicy · Brasil, América Latina ou alcance global. Confira elegibilidade, idioma e disponibilidade no anúncio. Não cobre todos os sites.</p></div><button id="refresh-catalog" class="button secondary" type="button">Atualizar vagas</button><p id="catalog-state" role="status" aria-live="polite">Consultando fontes públicas…</p></section>
+    <section aria-labelledby="list-heading"><div class="list-top"><div><p class="eyebrow" id="list-eyebrow">UM MUNDO DE POSSIBILIDADES</p><h2 id="list-heading">Explore oportunidades</h2></div><button id="export-saved" class="button secondary" type="button" hidden>Baixar meu backup</button></div>
+      <div class="filters"><label class="search">Buscar<input id="search" type="search" placeholder="Cargo, empresa ou habilidade…"></label><label>Área<select id="area-filter"><option value="Todas">Todas as áreas</option></select></label><label id="status-field" hidden>Status<select id="status-filter"><option value="Todos">Todos os status</option><option>Nova</option><option>Aplicada</option><option>Entrevista</option><option>Recusada</option></select></label><label>Ordenar<select id="sort"><option value="recent">Mais recentes</option><option value="company">Empresa A–Z</option></select></label></div>
+      <div class="result-line"><p id="result-count" role="status"></p><button id="clear-filters" class="text-button" type="button" hidden>Limpar filtros</button></div>
+      <p id="storage-warning" class="warning" role="alert" hidden></p>
+      <div id="catalog-list" class="job-grid"></div>
+      <div id="empty-state" class="empty-state" hidden><span aria-hidden="true">⌕</span><h3 id="empty-title">Nenhuma vaga por aqui, ainda.</h3><p id="empty-description">Tente outra busca ou atualize as fontes.</p></div>
+    </section>
+    <footer><a class="brand" href="/">↗ próximo passo</a><p>Anúncios das fontes públicas; não são verificação manual ou garantia de contratação. Nenhuma candidatura é enviada automaticamente.</p><p>Suas vagas pessoais não são compartilhadas com outros visitantes.</p></footer>
+  </main>
+  <dialog id="account-dialog" aria-labelledby="account-title"><form id="account-form"><div class="modal-heading"><h2 id="account-title">Sua conta, seu próximo passo</h2><button id="close-account" class="icon-button" type="button" aria-label="Fechar">×</button></div><p>Entre ou crie uma conta para guardar suas vagas e candidaturas entre aparelhos.</p><label>O que deseja fazer?<select id="account-mode"><option value="login">Entrar</option><option value="register">Criar conta</option></select></label><label id="name-field" hidden>Seu nome<input name="name" maxlength="80" autocomplete="name"></label><label>Usuário<input name="username" required minlength="3" maxlength="30" pattern="[a-zA-Z][a-zA-Z0-9_-]{2,29}" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="Ex.: ana_silva"></label><label>Senha<input name="password" type="password" required maxlength="128" autocomplete="current-password"></label><p id="registration-note" class="muted" hidden>Use pelo menos 12 caracteres. Guarde sua senha: ainda não há recuperação por e-mail. Até 10 sessões por conta; sessões expiram em 7 dias.</p><p id="account-error" class="warning" role="alert" hidden></p><button id="submit-account" class="button primary" type="submit">Entrar</button><p class="muted">Jefferson: use o link do seu painel privado, com a senha que você já utiliza. Vagas salvas sem conta permanecem separadas neste navegador.</p></form></dialog>
+  <div id="toast" role="status" aria-live="polite" hidden></div>
+  <noscript><p class="warning">Ative JavaScript para explorar as vagas e acompanhar candidaturas neste navegador.</p></noscript>
+</body>
+</html>
