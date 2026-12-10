@@ -75,7 +75,7 @@ try:
             provider.assert_not_called()
     finally:
         os.environ["APP_PASSWORD"] = password
-    for path in ("/", "/index.html", "/app.js", "/feeds.js", "/resume-ui.js", "/styles.css", "/ios.css", "/manifest.webmanifest", "/apple-touch-icon.png", "/icon-192.png", "/icon-512.png", "/healthz"):
+    for path in ("/", "/index.html", "/account-form.js", "/app.js", "/feeds.js", "/resume-ui.js", "/styles.css", "/ios.css", "/manifest.webmanifest", "/apple-touch-icon.png", "/icon-192.png", "/icon-512.png", "/healthz"):
         status, headers, data = request("GET", path)
         assert status == 200, (path, status)
         assert "Content-Security-Policy" in headers
