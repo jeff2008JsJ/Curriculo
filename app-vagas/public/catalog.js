@@ -1,6 +1,6 @@
-import {AREAS, STATUSES, filterJobs, safeUrl, serializeJobs, canApplyToJob} from './store.js';
+import {AREAS, MODALITIES, STATUSES, safeUrl, serializeJobs, canApplyToJob} from './store.js';
 import {mergeFeedJobs, requestFeeds} from './feeds.js';
-import {VISITOR_KEY, memberKey, loadVisitorState, saveVisitorJobs, trackVisitorJob} from './catalog-state.js';
+import {VISITOR_KEY, REMOTE_LOCATION, catalogLocationOptions, filterCatalogJobs, memberKey, loadVisitorState, saveVisitorJobs, trackVisitorJob} from './catalog-state.js';
 import {recordChanges, createSync} from './sync.js';
 import {confirmAction} from './ui.js';
 import {validateAccountFields, suggestUsername, accountRequest} from './account-form.js';
@@ -12,7 +12,8 @@ const escape=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&
 const ACCOUNT_EVENT='proximo-passo.account.changed';
 const accountKey=value=>value?.key??value?.username;
 const deleteDialog=$('#delete-account-dialog');
-const filters={query:'',area:'Todas',status:'Todos'};
+const defaultFilters={query:'',area:'Todas',modality:'Todas',uf:'',city:'',status:'Todos'};
+const filters={...defaultFilters};
 let catalog=[], state={jobs:[],dismissedFeedKeys:[]}, account=null, key=VISITOR_KEY, writable=true;
 let view='explore', refreshing=false, cloud=null, epoch=0, timer, accountBusy=false;
 const today=()=>{const date=new Date();return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`;};
@@ -38,27 +39,52 @@ function card(job) {
   const source=item.sourceUrl||item.url;
   return `<article class="job-card" data-job="${escape(item.id)}"><div class="card-content"><div class="company-line"><span class="company-mark" aria-hidden="true">${escape(initials)}</span><span>${escape(item.company)}</span></div><h3>${escape(item.title)}</h3><p class="location">${escape(item.location)}</p><div class="tags"><span class="tag">${escape(item.modalities.join(' / '))}</span><span class="tag area">${escape(item.area)}</span>${saved?`<span class="tag">${escape(saved.status)}</span>`:''}</div><p class="source">Fonte: <a href="${escape(safeUrl(source))}" target="_blank" rel="noopener noreferrer">${escape(item.source||'Anúncio original')} ↗</a>${item.publishedOn?` · ${escape(item.publishedOn.split('-').reverse().join('/'))}`:''}</p>${item.appliedAt?`<p class="source">Candidatura registrada em ${escape(new Date(item.appliedAt).toLocaleDateString('pt-BR'))}</p>`:''}${item.deadline?`<p class="source">Prazo informado: ${escape(item.deadline.split('-').reverse().join('/'))}</p>`:''}</div><div class="card-actions">${view==='saved'?`<label class="sr-only" for="status-${escape(item.id)}">Status de ${escape(item.title)}</label><select id="status-${escape(item.id)}" class="status-select" data-action="status">${STATUSES.map(status=>`<option${status===item.status?' selected':''}>${status}</option>`).join('')}</select>`:`<button type="button" class="button ${saved?'secondary':'primary'}" data-action="save"${saved?' disabled':''}>${saved?'Salva em Minhas vagas':'Salvar vaga'}</button>`}<a class="button secondary" href="${escape(safeUrl(item.url))}" target="_blank" rel="noopener noreferrer" data-action="apply">${canApplyToJob(item,today())?'Candidatar ↗':'Ver anúncio ↗'}</a>${view==='saved'?'<button class="text-button remove" type="button" data-action="remove">Remover</button>':''}<button type="button" class="text-button" data-action="resume">Adaptar currículo com IA</button></div></article>`;
 }
+function renderLocationFilters(jobs) {
+  const {ufs,cities}=catalogLocationOptions(jobs,filters.uf);
+  const uf=$('#uf-filter'),city=$('#city-filter');
+  if(!ufs.some(option=>option.value===filters.uf))filters.uf='';
+  if(!cities.some(option=>option.value===filters.city))filters.city='';
+  uf.replaceChildren(new Option('Todos os estados',''),...ufs.map(({value,label})=>new Option(label,value)));
+  uf.value=filters.uf;
+  city.disabled=cities.length===0;
+  const placeholder=filters.uf===REMOTE_LOCATION?'Não se aplica':!filters.uf?'Selecione um estado':cities.length?'Todas as cidades':'Sem cidades informadas';
+  city.replaceChildren(new Option(placeholder,''),...cities.map(({value,label})=>new Option(label,value)));
+  city.value=filters.city;
+}
 function render() {
   $('#catalog-count').textContent=catalog.length;$('#saved-count').textContent=state.jobs.length;
-  const visible=filterJobs(view==='saved'?state.jobs:catalog,{...filters,status:view==='saved'?filters.status:'Todos'});
+  const jobs=view==='saved'?state.jobs:catalog;
+  renderLocationFilters(jobs);
+  const visible=filterCatalogJobs(jobs,{...filters,status:view==='saved'?filters.status:'Todos'});
   visible.sort((a,b)=>$('#sort').value==='company'?a.company.localeCompare(b.company,'pt-BR'):(b.publishedOn||'').localeCompare(a.publishedOn||''));
   $('#catalog-list').innerHTML=visible.map(card).join('');
   $('#list-heading').textContent=view==='saved'?'Minhas vagas':'Explore oportunidades';
   $('#list-eyebrow').textContent=view==='saved'?(account?`ESPAÇO DE ${account.name.toLocaleUpperCase('pt-BR')}`:'SEU ACOMPANHAMENTO NESTE NAVEGADOR'):'UM MUNDO DE POSSIBILIDADES';
   $('#status-field').hidden=view!=='saved';$('#export-saved').hidden=view!=='saved';
   $('#result-count').textContent=`${visible.length} ${visible.length===1?'vaga encontrada':'vagas encontradas'}`;
-  $('#clear-filters').hidden=!(filters.query||filters.area!=='Todas'||filters.status!=='Todos');
+  $('#clear-filters').hidden=Object.keys(filters).every(key=>filters[key]===defaultFilters[key]);
   $('#empty-state').hidden=visible.length>0;
   $('#empty-title').textContent=view==='saved'&&!state.jobs.length?'Seu próximo passo começa com uma vaga.':'Nenhuma vaga com esses filtros.';
   $('#empty-description').textContent=view==='saved'&&!state.jobs.length?'Abra Explorar vagas e salve as oportunidades que interessarem.':'Tente outra busca ou atualize as fontes públicas.';
   document.querySelectorAll('[data-view]').forEach(button=>{button.classList.toggle('active',button.dataset.view===view);if(button.dataset.view===view)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');});
 }
 $('#area-filter').innerHTML+=AREAS.map(area=>`<option>${escape(area)}</option>`).join('');
+$('#modality-filter').append(...MODALITIES.map(modality=>new Option(modality)));
 $('#search').addEventListener('input',event=>{filters.query=event.target.value;render();});
 $('#area-filter').addEventListener('change',event=>{filters.area=event.target.value;render();});
+$('#modality-filter').addEventListener('change',event=>{filters.modality=event.target.value;render();});
+$('#uf-filter').addEventListener('change',event=>{filters.uf=event.target.value;filters.city='';render();});
+$('#city-filter').addEventListener('change',event=>{filters.city=event.target.value;render();});
 $('#status-filter').addEventListener('change',event=>{filters.status=event.target.value;render();});
 $('#sort').addEventListener('change',render);
-function clearFilters(){Object.assign(filters,{query:'',area:'Todas',status:'Todos'});$('#search').value='';$('#area-filter').value='Todas';$('#status-filter').value='Todos';render();}
+function clearFilters(){
+  Object.assign(filters,defaultFilters);
+  $('#search').value=filters.query;
+  $('#area-filter').value=filters.area;
+  $('#modality-filter').value=filters.modality;
+  $('#status-filter').value=filters.status;
+  render();
+}
 $('#clear-filters').addEventListener('click',clearFilters);
 document.querySelectorAll('[data-view]').forEach(button=>button.addEventListener('click',()=>{view=button.dataset.view;clearFilters();}));
 $('#catalog-list').addEventListener('click',async event=>{
