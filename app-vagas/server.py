@@ -11,6 +11,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 from resume import MAX_BODY, base_result, generate_resume, load_profile, make_pdf, validate_job
 from jobfeeds import discover_jobs
+from cloudsync import MAX_SYNC_BYTES, Conflict, read_state, write_state
 
 ROOT = Path(__file__).resolve().parent
 PUBLIC = ROOT / "public"
@@ -26,6 +27,7 @@ FILES = {
     "/app.js": (PUBLIC / "app.js", "text/javascript; charset=utf-8"),
     "/store.js": (PUBLIC / "store.js", "text/javascript; charset=utf-8"),
     "/feeds.js": (PUBLIC / "feeds.js", "text/javascript; charset=utf-8"),
+    "/sync.js": (PUBLIC / "sync.js", "text/javascript; charset=utf-8"),
     "/seed.js": (PUBLIC / "seed.js", "text/javascript; charset=utf-8"),
     "/resume-ui.js": (PUBLIC / "resume-ui.js", "text/javascript; charset=utf-8"),
     "/ui.js": (PUBLIC / "ui.js", "text/javascript; charset=utf-8"),
@@ -82,7 +84,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self.authorized():
             return
         route = urlsplit(self.path).path
-        if route not in {"/api/resume", "/api/resume/base", "/api/resume/pdf"}:
+        if route not in {"/api/resume", "/api/resume/base", "/api/resume/pdf", "/api/sync"}:
             self.json_reply(404, {"error": "Rota não encontrada."})
             return
         # A custom header + JSON require a preflight from foreign origins. No CORS is enabled.
@@ -96,14 +98,16 @@ class Handler(BaseHTTPRequestHandler):
             if self.headers.get("Transfer-Encoding"):
                 raise ValueError("Formato de requisição não permitido.")
             length = int(self.headers.get("Content-Length", "0"))
-            if not 0 < length <= MAX_BODY:
-                self.json_reply(413, {"error": "O conteúdo excede o limite de 100 KB."})
+            if not 0 < length <= (MAX_SYNC_BYTES if route == "/api/sync" else MAX_BODY):
+                self.json_reply(413, {"error": "O conteúdo excede o limite permitido."})
                 return
             raw = self.rfile.read(length)
             if len(raw) != length:
                 raise ValueError("Requisição incompleta.")
             payload = json.loads(raw)
-            if route == "/api/resume/pdf":
+            if route == "/api/sync":
+                self.json_reply(200, write_state(payload))
+            elif route == "/api/resume/pdf":
                 if not isinstance(payload, dict):
                     raise ValueError("Informe o currículo revisado.")
                 self.reply(200, make_pdf(payload.get("text")), "application/pdf", "Curriculo_Jerfferson_de_Carvalho_Santos_Adaptado.pdf")
@@ -112,12 +116,14 @@ class Handler(BaseHTTPRequestHandler):
                 profile = load_profile()
                 result = base_result(profile, job) if route.endswith("/base") else generate_resume(profile, job)
                 self.json_reply(200, result)
+        except Conflict:
+            self.json_reply(409, {"error": "Há alterações em outro aparelho. Consulte a nuvem e tente novamente."})
         except (ValueError, UnicodeError):
             self.json_reply(400, {"error": "Confira os campos e os limites de tamanho antes de continuar."})
         except (TimeoutError, socket.timeout):
             self.json_reply(408, {"error": "A requisição demorou demais. Tente novamente."})
-        except (OSError, ImportError):
-            self.json_reply(503, {"error": "Este recurso está indisponível. Você ainda pode baixar o currículo original."})
+        except (OSError, ImportError, KeyError, TypeError):
+            self.json_reply(503, {"error": "Este recurso está indisponível. Seus dados locais foram mantidos."})
 
     def do_GET(self):
         self.serve(head=False)
@@ -129,6 +135,18 @@ class Handler(BaseHTTPRequestHandler):
         if not self.authorized():
             return
         route = urlsplit(self.path).path
+        if route == "/api/sync":
+            if self.headers.get("X-Requested-With") != "ProximoPasso" or self.headers.get("Sec-Fetch-Site") == "cross-site":
+                self.json_reply(403, {"error": "Abra esta ação pelo painel de vagas."})
+                return
+            if head:
+                self.reply(200, b"")
+                return
+            try:
+                self.json_reply(200, read_state())
+            except (OSError, ValueError, KeyError, TypeError):
+                self.json_reply(503, {"error": "Nuvem indisponível. Seus dados locais foram mantidos."})
+            return
         if route == "/api/jobs":
             if self.headers.get("Sec-Fetch-Site") == "cross-site":
                 self.json_reply(403, {"error": "Abra esta ação pelo painel de vagas."})
