@@ -342,6 +342,22 @@ class BrazilianCatalogTest(unittest.TestCase):
             with self.subTest(marker=marker):
                 self.assertTrue(jobfeeds.pcd_listing(f"Professor de Matemática {marker} para Pessoas com Deficiência"))
 
+    def test_pcd_negation_applies_only_to_nearby_eligibility(self):
+        for description in (
+            "Não há vagas abertas para pessoas com deficiência nesta seleção.",
+            "Nao temos, neste momento, vagas abertas para PCD.",
+            "Estamos sem vagas abertas para pessoas com deficiência.",
+        ):
+            with self.subTest(description=description):
+                self.assertFalse(jobfeeds.pcd_listing("Auxiliar", description))
+        self.assertFalse(jobfeeds.pcd_listing("Não há vagas abertas para pessoas com deficiência"))
+        self.assertTrue(jobfeeds.pcd_listing(
+            "Auxiliar", "Não exigimos experiência. Vagas abertas para PCD."
+        ))
+        self.assertTrue(jobfeeds.pcd_listing(
+            "Auxiliar", "Não há vagas abertas para PCD neste setor. Vagas abertas para PCD na filial."
+        ))
+
     def test_pandape_day_and_month_dates_follow_the_board_across_years(self):
         latest = date(2027, 1, 8)
         parsed = []

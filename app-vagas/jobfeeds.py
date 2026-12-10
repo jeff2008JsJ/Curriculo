@@ -172,21 +172,32 @@ PCD_DESCRIPTION = re.compile(
     r"(?:afirmativa|exclusiva|reservada|destinada|aberta)s?"
     r"\s+(?:a|para)\s+" + PCD_AUDIENCE
 )
+PCD_NEGATION = re.compile(r"\b(?:nao(?!\s+(?:so|apenas)\b)|sem)\s+(?:\w+[,]?\s+){0,4}$")
+
+
+def affirmative_pcd_match(value, matches):
+    return any(not PCD_NEGATION.search(value[:match.start()]) for match in matches)
+
+
+def pcd_title_segment(segment):
+    eligibility = [
+        *PCD_DESCRIPTION.finditer(segment), *PCD_TITLE_ELIGIBILITY.finditer(segment),
+    ]
+    if eligibility:
+        return affirmative_pcd_match(segment, eligibility)
+    return bool(re.search(PCD_ACRONYM, segment) or (
+        re.search(PCD_PEOPLE, segment) and not PCD_SERVICE.search(segment)
+    ))
 
 
 def pcd_listing(title, description="", *, marked=False):
+    if marked:
+        return True
     title = normalized(title)
-    return marked or bool(
-        (not PCD_TITLE_EXCLUSION.search(title) and (
-            re.search(PCD_ACRONYM, title) or PCD_DESCRIPTION.search(title)
-            or any(
-                PCD_TITLE_ELIGIBILITY.search(segment)
-                or (re.search(PCD_PEOPLE, segment) and not PCD_SERVICE.search(segment))
-                for segment in PCD_TITLE_SEPARATOR.split(title)
-            )
-        ))
-        or PCD_DESCRIPTION.search(normalized(text(description, 20_000)))
-    )
+    if not PCD_TITLE_EXCLUSION.search(title) and any(map(pcd_title_segment, PCD_TITLE_SEPARATOR.split(title))):
+        return True
+    description = normalized(text(description, 20_000))
+    return affirmative_pcd_match(description, PCD_DESCRIPTION.finditer(description))
 
 
 def feed_job(source, job_id, company, title, url, location, modality, area, published, expires, fit, *, pcd=False):
