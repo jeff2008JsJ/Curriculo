@@ -118,6 +118,7 @@ test('visitor status tracking preserves dates, avoids duplicates, and saved jobs
 });
 test('general catalogue cache and endpoint never reuse profile data or send owner credentials',async()=>{
   const disk=storage(),now=Date.now();disk.setItem(FEED_CACHE_KEY,JSON.stringify({savedAt:now,data:{jobs:SEED_JOBS,sources:[{ok:true}]}}));
+  disk.setItem('proximo-passo.catalog.feeds.v2',JSON.stringify({savedAt:now,data:{jobs:SEED_JOBS,sources:[{ok:true}]}}));
   let calls=0;
   const general={jobs:[],sources:[{name:'Remotive',ok:true}],checkedAt:new Date(now).toISOString()};
   const fetcher=async(url,options)=>{calls++;assert.equal(url,'/api/catalog');assert.equal(options.credentials,'omit');return {ok:true,json:async()=>general};};

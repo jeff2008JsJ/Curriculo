@@ -8,6 +8,7 @@ from http.client import HTTPConnection
 from http.server import ThreadingHTTPServer
 from unittest.mock import patch
 from concurrent.futures import ThreadPoolExecutor
+from urllib.parse import parse_qs, urlsplit
 
 import jobfeeds
 from server import Handler
@@ -166,6 +167,27 @@ class BrazilianCatalogTest(unittest.TestCase):
             self.assertEqual(job["deadline"], "")
             self.assertEqual(job["publishedOn"], "2026-12-09")
 
+    def test_gupy_expansion_retains_national_search_and_targets_sp_state_and_cities(self):
+        def query(source):
+            return parse_qs(urlsplit(jobfeeds.CATALOG_SOURCES[source]).query)
+
+        self.assertEqual(query(GUPY_SOURCE), {"jobName": ["logística"], "limit": ["90"]})
+        self.assertEqual(query("Gupy · São Paulo (capital) · design"), {
+            "jobName": ["design"], "city": ["São Paulo"], "state": ["São Paulo"], "limit": ["35"],
+        })
+        self.assertEqual(query("Gupy · Estado de SP"), {"state": ["São Paulo"], "limit": ["100"]})
+        self.assertEqual(query("Gupy · Guarulhos (SP)"), {
+            "city": ["Guarulhos"], "state": ["São Paulo"], "limit": ["40"],
+        })
+
+    def test_gupy_fetch_keeps_rows_beyond_previous_50_result_cap(self):
+        rows = [{**GUPY_ROW, "id": i} for i in range(1, 121)]
+        with patch("jobfeeds.urlopen", return_value=io.BytesIO(json.dumps({"data": rows}).encode())) as fetch:
+            jobs = jobfeeds.fetch_source("Gupy · Estado de SP")
+        self.assertEqual(len(jobs), 100)
+        self.assertEqual(jobs[-1]["id"], "feed-gupy-100")
+        self.assertEqual(fetch.call_args.kwargs["timeout"], jobfeeds.CATALOG_SOURCE_TIMEOUT)
+
     def test_public_only_partial_outage_and_duplicate_search_results(self):
         sources = (GUPY_SOURCE, "Gupy · operações", SMART_SOURCE, "SmartRecruiters · BoschGroup")
         payloads = {
@@ -200,7 +222,8 @@ class BrazilianCatalogTest(unittest.TestCase):
     def test_filters_non_brazilian_expired_talent_pool_and_metalfrio_rows(self):
         for change in ({"state": "Lisboa"}, {"state": ""},
                        {"type": "vacancy_type_talent_pool"}, {"careerPageName": "Metalfrío"},
-                       {"jobUrl": "https://metalfrio.gupy.io/jobs/17"}):
+                       {"jobUrl": "https://metalfrio.gupy.io/jobs/17"},
+                       {"jobUrl": "https://novostalentos_confidencial.gupy.io/jobs/17"}):
             self.assertIsNone(jobfeeds.normalize_brazilian_job(GUPY_SOURCE, {**GUPY_ROW, **change}))
         with self.assertRaises(ValueError):
             jobfeeds.normalize_brazilian_job(GUPY_SOURCE, {**GUPY_ROW, "applicationDeadline": "2000-01-01"})

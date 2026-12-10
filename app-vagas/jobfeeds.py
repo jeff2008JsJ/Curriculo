@@ -14,15 +14,32 @@ SOURCES = {
     "Remotive": "https://remotive.com/api/remote-jobs?limit=250",
     "Jobicy": "https://jobicy.com/api/jobs?count=100&geo=brazil,latam,anywhere",
 }
+GUPY_TERMS = ("logística", "operações", "administrativo", "comercial", "financeiro",
+              "recursos humanos", "atendimento", "dados", "desenvolvedor", "marketing", "design", "automação")
+SP_CITIES = ("Guarulhos", "Osasco", "Barueri", "Santo André", "São Bernardo do Campo", "Campinas", "Jundiaí")
+GUPY_ENDPOINT = "https://portal.gupy.io/api/job-search/jobs?"
+SP_STATE = {"state": "São Paulo"}
 CATALOG_SOURCES = {
     **{
-        f"Gupy · {term}": "https://portal.gupy.io/api/job-search/jobs?" + urlencode({"jobName": term, "limit": 50})
-        for term in ("logística", "operações", "administrativo", "comercial", "financeiro",
-                     "recursos humanos", "atendimento", "dados", "desenvolvedor")
+        f"Gupy · {term}": GUPY_ENDPOINT + urlencode({"jobName": term, "limit": 90})
+        for term in GUPY_TERMS
     },
     **{
+        f"Gupy · São Paulo (capital) · {term}": GUPY_ENDPOINT + urlencode({
+            **SP_STATE, "city": "São Paulo", "jobName": term, "limit": 35,
+        })
+        for term in GUPY_TERMS
+    },
+    **{
+        f"Gupy · {city} (SP)": GUPY_ENDPOINT + urlencode({**SP_STATE, "city": city, "limit": 40})
+        for city in SP_CITIES
+    },
+    "Gupy · Estado de SP": GUPY_ENDPOINT + urlencode({**SP_STATE, "limit": 100}),
+    "Gupy · Estado de SP · logística": GUPY_ENDPOINT + urlencode({**SP_STATE, "jobName": "logística", "limit": 35}),
+    **{
         f"SmartRecruiters · {board}": f"https://api.smartrecruiters.com/v1/companies/{board}/postings?country=br&limit=100"
-        for board in ("LouisDreyfusCompany", "BoschGroup", "Expeditors")
+        for board in ("LouisDreyfusCompany", "BoschGroup", "Expeditors", "SyngentaGroup", "Eurofins",
+                      "SGS", "Coface", "SikaAG", "QIMA", "Continental")
     },
 }
 BRAZILIAN_STATES = set((
@@ -33,6 +50,8 @@ BRAZILIAN_STATES = set((
 ).split())
 CACHE_SECONDS = 6 * 60 * 60  # Remotive recommends at most four requests/day.
 MAX_BYTES = 5_000_000
+CATALOG_WORKERS = 16
+CATALOG_SOURCE_TIMEOUT = 6
 _cache = {}
 _locks = {source: threading.Lock() for source in (*SOURCES, *CATALOG_SOURCES)}
 
@@ -163,7 +182,8 @@ def normalize_brazilian_job(source, raw):
             return None
         url = str(raw.get("jobUrl") or "")[:2000]
         parsed = listing_url(url)
-        if not parsed.hostname.endswith(".gupy.io") or not parsed.path.startswith(("/job/", "/jobs/")):
+        if (not re.fullmatch(r"(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+gupy\.io", parsed.hostname)
+                or not parsed.path.startswith(("/job/", "/jobs/"))):
             return None
         published, expires = job_dates(raw.get("publishedDate"), raw.get("applicationDeadline"), ignore_epoch=True)
         area = brazilian_area_for(title)
@@ -231,13 +251,13 @@ def fetch_source(source):
     brazilian = source in CATALOG_SOURCES
     url = CATALOG_SOURCES[source] if brazilian else SOURCES[source]
     request = Request(url, headers={"Accept": "application/json", "User-Agent": "ProximoPasso/1.0 (job dashboard)"})
-    with urlopen(request, timeout=10) as response:
+    with urlopen(request, timeout=CATALOG_SOURCE_TIMEOUT if brazilian else 10) as response:
         raw = response.read(MAX_BYTES + 1)
     if len(raw) > MAX_BYTES:
         raise ValueError("Feed excede o limite")
     payload = json.loads(raw)
     rows_key = "data" if source.startswith("Gupy · ") else "content" if brazilian else "jobs"
-    limit = {"data": 50, "content": 100, "jobs": 250}[rows_key]
+    limit = {"data": 100, "content": 100, "jobs": 250}[rows_key]
     if not isinstance(payload, dict) or not isinstance(payload.get(rows_key), list):
         raise ValueError("Feed inválido")
     jobs = []
@@ -275,7 +295,7 @@ def source_result(source):
 
 def discover_jobs(*, catalog=False):
     sources = (*SOURCES, *CATALOG_SOURCES) if catalog else tuple(SOURCES)
-    with ThreadPoolExecutor(max_workers=len(sources)) as pool:
+    with ThreadPoolExecutor(max_workers=min(len(sources), CATALOG_WORKERS)) as pool:
         results = list(pool.map(source_result, sources))
     jobs = [{k: v for k, v in job.items() if k != "_profileEligible"}
             for result in results for job in result["jobs"]
