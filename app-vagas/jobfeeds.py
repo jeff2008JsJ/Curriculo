@@ -86,6 +86,8 @@ def normalize_job(source, raw, *, catalog=False):
     if not catalog and re.search(r"\b(senior|sr|lead|staff|principal|director|manager|gerente|head)\b", normalized(title)):
         return None
     levels = raw.get("jobLevelSlugs") or []
+    if not isinstance(levels, list):
+        return None
     if not catalog and not remotive and any(level in {"senior", "director"} for level in levels if isinstance(level, str)):
         return None
     published = str(raw.get("publication_date" if remotive else "pubDate") or "")[:10]
@@ -122,11 +124,12 @@ def fetch_source(source):
     for item in payload["jobs"][:250]:
         try:
             job = normalize_job(source, item, catalog=True)
+            profile_eligible = normalize_job(source, item) is not None if job else False
         except (ValueError, TypeError, AttributeError):
             job = None  # An invalid row must not discard other results.
         if job:
             # Both views share one upstream fetch/cache, not twice the API traffic.
-            job["_profileEligible"] = normalize_job(source, item) is not None
+            job["_profileEligible"] = profile_eligible
             jobs.append(job)
     return jobs
 

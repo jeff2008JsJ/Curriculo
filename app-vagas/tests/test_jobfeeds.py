@@ -66,6 +66,17 @@ class FeedTest(unittest.TestCase):
         self.assertEqual(len(catalog["jobs"]), 2)
         self.assertNotIn("_profileEligible", json.dumps(catalog))
 
+    def test_bad_level_row_does_not_discard_valid_jobicy_rows_in_either_view(self):
+        row = {"id": 71, "url": "https://jobicy.com/jobs/71", "jobTitle": "Data Analyst", "companyName": "Example", "jobGeo": "Anywhere", "jobLevelSlugs": ["junior"]}
+        rows = {"jobs": [row, {**row, "id": 72, "jobLevelSlugs": 123}]}
+        def upstream(request, **kwargs):
+            return io.BytesIO(json.dumps(rows if "jobicy" in request.full_url else {"jobs": []}).encode())
+        with patch("jobfeeds.urlopen", side_effect=upstream):
+            for catalog in (False, True):
+                result = jobfeeds.discover_jobs(catalog=catalog)
+                self.assertTrue(all(source["ok"] for source in result["sources"]))
+                self.assertEqual([job["id"] for job in result["jobs"]], ["feed-jobicy-71"])
+
     def test_unsafe_urls_missing_fields_and_html_are_not_trusted(self):
         for url in ("javascript:alert(1)", "https://user:pass@remotive.com/123", "https://evil.example/123", "http://remotive.com/123"):
             self.assertIsNone(jobfeeds.normalize_job("Remotive", {**RAW, "url": url}))
