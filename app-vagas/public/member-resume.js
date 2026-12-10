@@ -122,7 +122,7 @@ export function createMemberResume(root) {
   return {
     setAccount(account){
       if(root.open)root.close();
-      username=account?.username??null;
+      username=account?.key??account?.username??null;
       reset();
     },
     open(target=null){

@@ -153,14 +153,15 @@ def download_resume(username):
         raise AccountError(str(error), 422) from None
 
 
-def with_gemini(username, build, error_message):
+def with_gemini(operation, build, error_message):
     key = os.environ.get("GEMINI_API_KEY", "")
     if not key:
         raise AccountError("Gemini está temporariamente indisponível.", 503)
     if not AI_SLOTS.acquire(blocking=False):
         raise AccountError("A IA está ocupada. Tente novamente em instantes.", 503)
     try:
-        remaining = quota(username, reserve=True)
+        with operation as username:
+            remaining = quota(username, reserve=True)
         try:
             return {"text": resume_text(build(key)), "remaining": remaining}
         except (OSError, ValueError, KeyError, IndexError, TypeError, AttributeError, AccountError):
@@ -169,7 +170,7 @@ def with_gemini(username, build, error_message):
         AI_SLOTS.release()
 
 
-def adapt_resume(username, job):
+def adapt_resume(username, job, operation):
     text = saved_resume(username)
 
     def adapt(key):
@@ -187,7 +188,7 @@ def adapt_resume(username, job):
             raise ValueError("Resposta inválida da IA.")
         return result["text"]
 
-    return with_gemini(username, adapt, "Gemini não concluiu a adaptação. Seu currículo original está salvo.")
+    return with_gemini(operation, adapt, "Gemini não concluiu a adaptação. Seu currículo original está salvo.")
 
 
 def validate_profile(payload):
@@ -210,7 +211,7 @@ def validate_profile(payload):
     return profile
 
 
-def draft_resume(username, payload):
+def draft_resume(payload, operation):
     profile = validate_profile(payload)
     sections = {field: profile[field] for field in PROFILE_SECTIONS if profile[field]}
 
@@ -233,4 +234,4 @@ def draft_resume(username, payload):
             lines.extend(["", PROFILE_SECTIONS[field], sections[field]])
         return "\n".join(lines)
 
-    return with_gemini(username, draft, "Gemini não concluiu o rascunho. Os dados preenchidos foram mantidos.")
+    return with_gemini(operation, draft, "Gemini não concluiu o rascunho. Os dados preenchidos foram mantidos.")

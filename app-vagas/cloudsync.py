@@ -142,3 +142,43 @@ def write_state(payload, *, path=PATH, validator=validate_state):
         if error.code in {409, 412} or (error.code == 400 and b"already_exists" in details):
             raise Conflict() from None
         raise
+
+
+def list_paths(prefix):
+    token, _ = configuration()
+    cursor = None
+    while True:
+        query = {"prefix": prefix, "limit": 100}
+        if cursor:
+            query["cursor"] = cursor
+        request = Request("https://blob.vercel-storage.com/?" + urlencode(query),
+                          headers={"Authorization": "Bearer " + token, "x-api-version": "13"})
+        with open_blob(request) as response:
+            result = json.load(response)
+        for blob in result["blobs"]:
+            path = blob["pathname"]
+            if not path.startswith(prefix):
+                raise ValueError("Caminho de armazenamento inesperado.")
+            yield path
+        if not result["hasMore"]:
+            return
+        next_cursor = result["cursor"]
+        if not next_cursor or next_cursor == cursor:
+            raise ValueError("Paginação de armazenamento inválida.")
+        cursor = next_cursor
+
+
+def delete_paths(paths, *, revision=None):
+    token, _ = configuration()
+    headers = {"Authorization": "Bearer " + token, "x-api-version": "13", "Content-Type": "application/json"}
+    if revision:
+        headers["x-if-match"] = revision
+    request = Request("https://blob.vercel-storage.com/delete", data=json.dumps({"urls": paths}).encode(),
+                      headers=headers, method="POST")
+    try:
+        with open_blob(request):
+            pass
+    except HTTPError as error:
+        if error.code in {409, 412}:
+            raise Conflict() from None
+        raise

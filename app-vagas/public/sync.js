@@ -90,7 +90,7 @@ export function mergeStates(left,right) {
 }
 
 export function createSync({read,write,status,seed,fetcher=fetch,endpoint='/api/sync',account}) {
-  let busy=false,pending=false,timer,configured=true;
+  let busy=false,pending=false,timer,configured=true,stopped=false;
   const headers={'X-Requested-With':'ProximoPasso','Content-Type':'application/json',...(account?{'X-Account':account}:{})};
   async function request(method,body){
     const response=await fetcher(endpoint,{method,headers,cache:'no-store',signal:AbortSignal.timeout(25000),...(body?{body:JSON.stringify(body)}:{})});
@@ -99,12 +99,14 @@ export function createSync({read,write,status,seed,fetcher=fetch,endpoint='/api/
     return response.json();
   }
   async function run(){
+    if(stopped)return;
     clearTimeout(timer);
     if(busy){pending=true;return;}
     busy=true;pending=false;status('Sincronizando… Seus dados continuam salvos neste aparelho.');
     try{
       for(let attempt=0;attempt<3;attempt++){
         const remote=await request('GET');
+        if(stopped)return;
         if(remote.configured!==true){configured=false;status('Salvo neste aparelho. A sincronização em nuvem ainda não está configurada.');return;}
         configured=true;
         const local=bootstrap(read(),seed),merged=remote.state?mergeStates(local,remote.state):local;
@@ -112,6 +114,7 @@ export function createSync({read,write,status,seed,fetcher=fetch,endpoint='/api/
         if(canonical(read())!==canonical(merged))write(merged);
         if(remote.state && canonical(merged)===canonical(bootstrap(remote.state))){status('Sincronizado entre seus aparelhos.');return;}
         const result=await request('POST',{revision:remote.revision,state:{version:1,...merged}});
+        if(stopped)return;
         if(result.conflict)continue;
         if(result.configured!==true)throw new Error('Nuvem não configurada');
         if(canonical(bootstrap(read(),seed))!==canonical(merged)){pending=true;status('Salvo neste aparelho. Enviando as alterações mais recentes…');return;}
@@ -119,9 +122,10 @@ export function createSync({read,write,status,seed,fetcher=fetch,endpoint='/api/
       }
       throw new Error('Conflito temporário');
     }catch{
-      status('Salvo neste aparelho. Sincronização pendente; tentaremos novamente ao reconectar.');
-    }finally{busy=false;if(pending)timer=setTimeout(run,1000);}
+      if(!stopped)status('Salvo neste aparelho. Sincronização pendente; tentaremos novamente ao reconectar.');
+    }finally{busy=false;if(pending&&!stopped)timer=setTimeout(run,1000);}
   }
-  const schedule=()=>{clearTimeout(timer);timer=setTimeout(run,1000);};
-  return {run,schedule,poll:()=>{if(configured)return run();}};
+  const schedule=()=>{if(!stopped){clearTimeout(timer);timer=setTimeout(run,1000);}};
+  const stop=()=>{stopped=true;clearTimeout(timer);};
+  return {run,schedule,stop,poll:()=>{if(configured)return run();}};
 }

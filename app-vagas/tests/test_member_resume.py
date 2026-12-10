@@ -47,6 +47,7 @@ class MemberResumeTest(unittest.TestCase):
 
     def setUp(self):
         self.blob = MemoryBlob()
+        self.keys = {}
         env = patch.dict(os.environ, {"BLOB_READ_WRITE_TOKEN": TOKEN, "APP_PASSWORD": "test-owner", "VERCEL": "1", "GEMINI_API_KEY": "test-gemini"})
         transport = patch("cloudsync.open_blob", side_effect=self.blob.open)
         for patcher in (env, transport):
@@ -54,12 +55,13 @@ class MemberResumeTest(unittest.TestCase):
             self.addCleanup(patcher.stop)
 
     def register(self, username):
-        _, token = accounts.register({"username": username, "name": username, "password": PASSWORD})
+        account, token = accounts.register({"username": username, "name": username, "password": PASSWORD})
+        self.keys[username] = account["key"]
         return token
 
     def request(self, path, payload=None, *, token=None, username="alice", headers=None):
         http = HTTPConnection("127.0.0.1", self.server.server_port, timeout=5)
-        request_headers = {"Content-Type": "application/json", "X-Requested-With": "ProximoPasso", "X-Account": username}
+        request_headers = {"Content-Type": "application/json", "X-Requested-With": "ProximoPasso", "X-Account": self.keys.get(username, username)}
         if token:
             request_headers["Cookie"] = f"{accounts.COOKIE}={token}"
         http.request("GET" if payload is None else "POST", path, None if payload is None else json.dumps(payload), {**request_headers, **(headers or {})})
@@ -160,6 +162,25 @@ class MemberResumeTest(unittest.TestCase):
             self.assertEqual(self.request(endpoint, PROFILE, token=alice)[0], 429)
             self.assertEqual(provider.call_count, 3)
         self.assertEqual(self.request(ENDPOINT, token=bruno, username="bruno")[1]["remaining"], 5)
+
+    def test_draft_respects_member_write_lock_and_deletion_removes_its_quota(self):
+        alice = self.register("alice")
+        current = accounts.session(f"{accounts.COOKIE}={alice}")
+        endpoint = ENDPOINT + "/draft"
+        with patch("member_resume.gemini_json", return_value={"order": ["skills", "experience"]}) as provider:
+            with accounts.member_write(current):
+                self.assertEqual(self.request(endpoint, PROFILE, token=alice)[0], 409)
+            provider.assert_not_called()
+            status, draft = self.request(endpoint, PROFILE, token=alice)
+            self.assertEqual((status, draft["remaining"]), (200, 4))
+        quota_path = member_resume.quota_path("alice")
+        self.assertIn(quota_path, self.blob.docs)
+        self.assertEqual(self.request(ENDPOINT, {"text": draft["text"], "revision": None}, token=alice)[0], 200)
+        self.assertEqual(self.request(ENDPOINT + "/pdf", token=alice)[0], 200)
+        self.assertEqual(self.request("/api/account/delete", {"password": PASSWORD}, token=alice)[0], 200)
+        self.assertNotIn(quota_path, self.blob.docs)
+        self.assertNotIn(member_resume.path_for("alice", "resume-v1.json"), self.blob.docs)
+        self.assertEqual(self.request(ENDPOINT + "/pdf", token=alice)[0], 401)
 
     def test_pdf_download_uses_only_the_authenticated_accounts_saved_resume(self):
         alice = self.register("alice")
