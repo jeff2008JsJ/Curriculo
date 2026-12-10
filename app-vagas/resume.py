@@ -179,10 +179,12 @@ def generate_resume(profile, job):
         AI_SLOTS.release()
 
 
-def make_pdf(text):
-    if not isinstance(text, str) or not 30 <= len(text) <= 24000 or len(text.splitlines()) > 400:
-        raise ValueError("Use um currículo entre 30 e 24.000 caracteres, com até 400 linhas.")
-    if any(len(line) > 2500 for line in text.splitlines()) or any(ord(c) < 32 and c not in "\n\r\t" for c in text):
+def make_pdf(text, *, enforce_line_limits=True):
+    lines = text.splitlines() if isinstance(text, str) else []
+    if not isinstance(text, str) or not 30 <= len(text) <= 24000 or (enforce_line_limits and len(lines) > 400):
+        guidance = ", com até 400 linhas" if enforce_line_limits else ""
+        raise ValueError(f"Use um currículo entre 30 e 24.000 caracteres{guidance}.")
+    if (enforce_line_limits and any(len(line) > 2500 for line in lines)) or any(ord(c) < 32 and c not in "\n\r\t" for c in text):
         raise ValueError("O currículo contém linhas longas demais ou caracteres inválidos.")
     from reportlab.lib import colors
     from reportlab.lib.enums import TA_LEFT
@@ -195,7 +197,7 @@ def make_pdf(text):
     heading = ParagraphStyle("heading", parent=normal, fontName="Helvetica-Bold", textColor=colors.HexColor("#1f3a5f"), spaceBefore=10, spaceAfter=6, keepWithNext=True)
     name_style = ParagraphStyle("name", parent=heading, fontSize=17, leading=21, spaceBefore=0)
     story = []
-    for index, line in enumerate(text.splitlines()):
+    for index, line in enumerate(lines):
         line = line.strip()
         if not line:
             story.append(Spacer(1, 4))

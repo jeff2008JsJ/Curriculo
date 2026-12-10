@@ -1,4 +1,5 @@
 import {accountRequest} from './account-form.js';
+import {confirmAction} from './ui.js';
 
 const endpoint='/api/member/resume';
 const maxPdf=2*1024*1024;
@@ -15,25 +16,31 @@ function encodePdf(file) {
 
 export function createMemberResume(root) {
   const find=selector=>root.querySelector(selector);
-  const form=find('form'), fields=form.elements, save=find('[type=submit]');
+  const form=find('#member-resume-form'), fields=form.elements, save=form.querySelector('[type=submit]');
+  const profile=find('#member-profile-form'), profileFields=find('#member-profile-fields');
+  const builder=find('#member-resume-builder'), draft=find('#draft-member-resume');
+  const download=find('#download-member-resume');
   const close=find('#close-member-resume'), adapt=find('#adapt-member-resume');
   const quota=find('#member-resume-quota'), status=find('#member-resume-status');
   const description=find('#member-resume-description'), result=find('#member-resume-result');
   const output=result.querySelector('textarea');
   let username=null, job=null, saved=null, remaining=null, limit=null, busy=false, version=0;
   const request=(path,body,owner)=>accountRequest(path,body,{account:owner,timeout:65000});
-  const dirty=()=>Boolean(fields.pdf.files.length)||fields.text.value.trim()!==saved?.text;
+  const dirty=()=>Boolean(fields.pdf.files.length)||fields.text.value.trim()!==(saved?.text??'');
   function render(){
     const locked=busy||!saved;
     close.disabled=busy;fields.text.disabled=locked;fields.pdf.disabled=locked;
     save.disabled=locked||!dirty();
+    download.disabled=locked||!saved.text||dirty();
+    profileFields.disabled=locked;
+    draft.disabled=remaining===0;
     description.disabled=busy;
     adapt.disabled=locked||!saved.text||dirty()||remaining===0;
-    quota.textContent=remaining===null?'':`${remaining} de ${limit} adaptações restantes hoje (horário de Brasília).`;
+    quota.textContent=remaining===null?'':`${remaining} de ${limit} tentativas de IA restantes hoje (horário de Brasília), compartilhadas entre montar e adaptar.`;
   }
   function reset(){
     version++;busy=false;saved=null;remaining=null;limit=null;job=null;
-    form.reset();description.value='';output.value='';result.hidden=true;status.textContent='';
+    form.reset();profile.reset();builder.open=false;description.value='';output.value='';result.hidden=true;status.textContent='';
     render();
   }
   async function run(message,action,onSuccess){
@@ -51,9 +58,45 @@ export function createMemberResume(root) {
       if(current===version){busy=false;render();}
     }
   }
-  close.addEventListener('click',()=>root.close());
-  root.addEventListener('cancel',event=>{if(busy)event.preventDefault();});
+  async function closeResume(){
+    if(busy)return;
+    const current=version;
+    const filledProfile=[...new FormData(profile).values()].some(value=>value.trim());
+    if((dirty()||filledProfile)&&!await confirmAction({
+      title:'Fechar sem salvar?',
+      message:'Os dados do formulário e as edições não salvas serão descartados. Uma tentativa de IA já usada não será devolvida.',
+      action:'Descartar e fechar',
+    }))return;
+    if(current===version&&root.open)root.close();
+  }
+  close.addEventListener('click',closeResume);
+  root.addEventListener('cancel',event=>{event.preventDefault();closeResume();});
   form.addEventListener('input',render);
+  profile.addEventListener('submit',async event=>{
+    event.preventDefault();
+    if(busy||!saved||draft.disabled)return;
+    const data=Object.fromEntries(new FormData(profile));
+    const current=version;
+    if(dirty()&&!await confirmAction({title:'Substituir edição não salva?',message:'O rascunho vai substituir a edição no campo de revisão, sem alterar o currículo já salvo.',action:'Gerar rascunho'}))return;
+    if(current!==version||busy)return;
+    let ready=false;
+    await run('Montando seu currículo com IA…',owner=>request(endpoint+'/draft',data,owner),response=>{
+      remaining=response.remaining;fields.pdf.value='';fields.text.value=response.text;
+      output.value='';result.hidden=true;builder.open=false;
+      status.textContent='Rascunho pronto. Revise o texto abaixo e salve para baixar o PDF.';
+      ready=true;
+    });
+    if(ready&&current===version)fields.text.focus();
+  });
+  download.addEventListener('click',()=>{
+    if(download.disabled)return;
+    run('Preparando o PDF…',owner=>accountRequest(endpoint+'/pdf',undefined,{account:owner,pdf:true}),blob=>{
+      const url=URL.createObjectURL(blob), link=document.createElement('a');
+      link.href=url;link.download='Meu_curriculo.pdf';link.click();
+      setTimeout(()=>URL.revokeObjectURL(url),10000);
+      status.textContent='PDF pronto para baixar.';
+    });
+  });
   form.addEventListener('submit',event=>{
     event.preventDefault();
     if(save.disabled)return;
