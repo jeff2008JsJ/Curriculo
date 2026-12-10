@@ -207,3 +207,17 @@ class MemberResumeTest(unittest.TestCase):
             clock.now.side_effect = lambda zone: datetime(2026, 11, 12, 3, tzinfo=timezone.utc).astimezone(zone)
             self.assertTrue(member_resume.quota_path("alice").endswith("/2026-11-12.json"))
             self.assertEqual(member_resume.quota("alice"), 5)
+
+    def test_saved_pdf_wraps_long_lines_and_paginates_without_dropping_content(self):
+        alice = self.register("alice")
+        resume = "Alice Exemplo\n" + "Longa experiência em operações. " * 110 + "FIM DA LINHA LONGA\n"
+        resume += "\n".join(f"Atividade {index}" for index in range(410))
+        self.assertEqual(self.request(ENDPOINT, {"text": resume, "revision": None}, token=alice)[0], 200)
+        status, pdf = self.request(ENDPOINT + "/pdf", token=alice)
+        self.assertEqual(status, 200)
+        pages = PdfReader(io.BytesIO(pdf)).pages
+        self.assertGreater(len(pages), 1)
+        text = " ".join(" ".join(page.extract_text().split()) for page in pages)
+        self.assertIn("FIM DA LINHA LONGA", text)
+        self.assertIn("Atividade 409", text)
+        self.assertEqual(text.count("Longa experiência em operações."), 110)

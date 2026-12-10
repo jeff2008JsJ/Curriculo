@@ -148,7 +148,7 @@ def saved_resume(username):
 def download_resume(username):
     text = saved_resume(username)
     try:
-        return make_pdf(text)
+        return make_pdf(text, enforce_line_limits=False)
     except ValueError as error:
         raise AccountError(str(error), 422) from None
 
