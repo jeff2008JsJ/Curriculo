@@ -103,10 +103,12 @@ def brazilian_area_for(title, function=""):
     }.get(function, area)
 
 
-def job_dates(published, expires):
+def job_dates(published, expires, *, ignore_epoch=False):
     def parse(value):
         return datetime.fromisoformat(str(value)[:10]).date().isoformat() if value else ""
     published, expires = parse(published), parse(expires)
+    if ignore_epoch and expires <= "1970-01-01":
+        expires = ""
     if expires and expires < datetime.now(timezone.utc).date().isoformat():
         raise ValueError("Prazo encerrado")
     return published, expires
@@ -149,7 +151,7 @@ def normalize_brazilian_job(source, raw):
         parsed = listing_url(url)
         if not parsed.hostname.endswith(".gupy.io") or not parsed.path.startswith(("/job/", "/jobs/")):
             return None
-        published, expires = job_dates(raw.get("publishedDate"), raw.get("applicationDeadline"))
+        published, expires = job_dates(raw.get("publishedDate"), raw.get("applicationDeadline"), ignore_epoch=True)
         area = brazilian_area_for(title)
     else:
         location = raw.get("location") or {}

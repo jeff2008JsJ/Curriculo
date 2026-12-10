@@ -159,6 +159,13 @@ class BrazilianCatalogTest(unittest.TestCase):
     def setUp(self):
         jobfeeds._cache.clear()
 
+    def test_gupy_epoch_deadline_placeholders_do_not_hide_listings(self):
+        for placeholder in ("1969-12-31T21:00:00.000Z", "1970-01-01T00:00:00.000Z"):
+            row = {**GUPY_ROW, "applicationDeadline": placeholder}
+            job = jobfeeds.normalize_brazilian_job(GUPY_SOURCE, row)
+            self.assertEqual(job["deadline"], "")
+            self.assertEqual(job["publishedOn"], "2026-12-09")
+
     def test_public_only_partial_outage_and_duplicate_search_results(self):
         sources = (GUPY_SOURCE, "Gupy · operações", SMART_SOURCE, "SmartRecruiters · BoschGroup")
         payloads = {
