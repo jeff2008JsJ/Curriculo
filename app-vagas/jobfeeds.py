@@ -161,10 +161,12 @@ PCD_ACRONYM = r"\bpcds?\b"
 PCD_PEOPLE = r"\bpessoas? com deficiencia\b"
 PCD_AUDIENCE = rf"(?:{PCD_ACRONYM}|{PCD_PEOPLE})"
 PCD_TITLE_EXCLUSION = re.compile(r"\b(?:exceto|nao (?:destinad[ao]s?|abert[ao]s?|indicad[ao]s?) (?:a|para))\s+" + PCD_AUDIENCE)
+PCD_TITLE_SEPARATOR = re.compile(r"[-–—|:/,();]")
 PCD_SERVICE = re.compile(
-    r"\b(?:cuidador(?:a|es|as)?|atendimentos?|acompanhantes?|professor(?:a|es|as)?)\b[^|():;–—]*"
+    r"\b(?:cuidador(?:a|es|as)?|atendimentos?|acompanhantes?|professor(?:a|es|as)?)\b.*"
     r"\b(?:a|de|para)\s+" + PCD_PEOPLE
 )
+PCD_TITLE_ELIGIBILITY = re.compile(r"\b(?:exclusiv[ao]|afirmativa|reservada)s?\s+para\s+" + PCD_AUDIENCE)
 PCD_DESCRIPTION = re.compile(
     r"\b(?:vagas?|oportunidades?)\s+(?:(?:e|sao|esta|estao|tambem)\s+)*"
     r"(?:afirmativa|exclusiva|reservada|destinada|aberta)s?"
@@ -177,7 +179,11 @@ def pcd_listing(title, description="", *, marked=False):
     return marked or bool(
         (not PCD_TITLE_EXCLUSION.search(title) and (
             re.search(PCD_ACRONYM, title) or PCD_DESCRIPTION.search(title)
-            or (re.search(PCD_PEOPLE, title) and not PCD_SERVICE.search(title))
+            or any(
+                PCD_TITLE_ELIGIBILITY.search(segment)
+                or (re.search(PCD_PEOPLE, segment) and not PCD_SERVICE.search(segment))
+                for segment in PCD_TITLE_SEPARATOR.split(title)
+            )
         ))
         or PCD_DESCRIPTION.search(normalized(text(description, 20_000)))
     )

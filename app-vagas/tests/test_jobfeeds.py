@@ -332,6 +332,16 @@ class BrazilianCatalogTest(unittest.TestCase):
         self.assertTrue(jobfeeds.pcd_listing("Cuidador de Pessoas com Deficiência",
                                              "Esta vaga é aberta para pessoas com deficiência."))
 
+    def test_pcd_title_service_does_not_cross_separators(self):
+        for separator in ("-", "–", "—", "|", ":", "/", ","):
+            title = f"Professor de Matemática {separator} Exclusivo para Pessoas com Deficiência"
+            with self.subTest(separator=separator):
+                self.assertTrue(jobfeeds.pcd_listing(title))
+                self.assertTrue(jobfeeds.pcd_listing(f"Professor de Matemática {separator} Para Pessoas com Deficiência"))
+        for marker in ("Exclusivo", "Exclusiva", "Afirmativa", "Reservada"):
+            with self.subTest(marker=marker):
+                self.assertTrue(jobfeeds.pcd_listing(f"Professor de Matemática {marker} para Pessoas com Deficiência"))
+
     def test_pandape_day_and_month_dates_follow_the_board_across_years(self):
         latest = date(2027, 1, 8)
         parsed = []
