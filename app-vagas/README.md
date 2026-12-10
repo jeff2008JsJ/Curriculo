@@ -1,6 +1,19 @@
 # Próximo passo — vagas de TI
 
-Painel pessoal em português, responsivo, com vagas verificadas e mensagens de apresentação. A rodada mais recente é de **10/12/2026**. O currículo original e sua geração de PDF não são alterados.
+Catálogo público em português e painel pessoal privado, responsivos. A seleção privada mais recente é de **10/12/2026**. O currículo original e sua geração de PDF não são alterados.
+
+## Compartilhar o catálogo e manter contas separadas
+
+- **`/`**: catálogo aberto, sem login, com Remotive/Jobicy, várias áreas e níveis; somente vagas remotas elegíveis para Brasil/LATAM/global, sem Metalfrio. Não é seleção personalizada, verificação manual nem cobertura de todos os sites. Busca e filtros por área; fontes e links originais permanecem visíveis.
+- **Visitante sem conta**: salva e acompanha vagas exclusivamente em `proximo-passo.visitante.v1` neste navegador; pode baixar backup. Não lê/escreve a chave antiga de Jefferson nem chama sua API de sincronização/IA.
+- **Criar conta / Entrar**: nome, usuário próprio (3–30 caracteres ASCII, começando por letra) e senha de 12–128 caracteres. Nomes de usuário reservados, incluindo `jefferson`, não podem ser cadastrados. Não existe recuperação por e-mail nesta versão: guarde a senha. O modo sem conta continua funcionando se o Blob estiver indisponível.
+- **`/painel`** (ou `/painel/`): painel de Jefferson, com o usuário/senha Basic Auth existentes. Preserva `jefferson.vagas.v1`, o documento original `proximo-passo/state-v1.json`, as nove vagas iniciais, vagas diárias, notas, candidaturas e IA. O link do catálogo nunca exporta seu histórico. O app de Tela de Início usa `/painel`; ícones antigos que abrirem `/` podem acessar o link do painel privado.
+
+As contas usam scrypt (`N=16384`, `r=8`, `p=1`, salt aleatório por conta), nunca senha em texto puro. Sessões opacas de 256 bits ficam em cookie HttpOnly/SameSite=Lax/Secure em produção; apenas hashes dos tokens vão ao Blob. Expiram em 7 dias e são revogadas no logout; até 10 dispositivos/sessões por conta. Cinco senhas erradas bloqueiam tentativas por um minuto, em estado persistido com ETag. A verificação de senha tem dois slots por processo; não é proteção distribuída contra grandes volumes de cadastros.
+
+Contas ficam em `proximo-passo/accounts/<usuario>.json` e vagas em `proximo-passo/members/<usuario>/state-v1.json`, no **mesmo Blob privado já conectado**. Os caminhos são construídos no servidor a partir da sessão, nunca de parâmetros do cliente. `X-Account` impede que uma aba antiga grave na conta que outra aba acabou de conectar. As mesmas mesclas/ETags do painel preservam dados em dois aparelhos e exclusões offline. A cópia local é separada por usuário (`proximo-passo.member.<usuario>.v1`) e permanece no armazenamento para não perder edições offline; use um navegador próprio e backup. Vagas salvas sem conta ficam separadas das contas conectadas.
+
+`GET /api/catalog` é público. Cadastro/login/logout e `/api/member/sync` exigem cabeçalho próprio e rejeitam cross-site; escritas exigem JSON. Sessões de visitantes **não** autorizam `/api/sync`, `/api/resume*`, `/curriculo.pdf`, `/seed.js` ou o painel pessoal. Essas rotas continuam exigindo a senha exclusiva de Jefferson. Sem `APP_PASSWORD`, o Vercel recusa as rotas pessoais, mas mantém o catálogo público. Nenhuma chave nova ou banco adicional é necessário; contas/sessões aumentam operações no Blob, então acompanhe a quota Hobby. Preview deve usar outro store.
 
 ## Executar
 

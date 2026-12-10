@@ -1,6 +1,7 @@
 import {safeUrl, validateJobs} from './store.js';
 
 export const FEED_CACHE_KEY='jefferson.vagas.feeds.v1';
+export const CATALOG_CACHE_KEY='proximo-passo.catalog.feeds.v1';
 const SIX_HOURS=6*60*60*1000;
 const normalize=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\s+/g,' ').trim();
 
@@ -45,18 +46,19 @@ export function mergeCuratedJobs(current, incoming, dismissedFeedKeys, today) {
   });
 }
 
-export async function requestFeeds(storage, fetcher=fetch, now=Date.now()) {
+export async function requestFeeds(storage, fetcher=fetch, now=Date.now(), {catalog=false}={}) {
+  const cacheKey=catalog?CATALOG_CACHE_KEY:FEED_CACHE_KEY;
   try {
-    const cached=JSON.parse(storage.getItem(FEED_CACHE_KEY));
+    const cached=JSON.parse(storage.getItem(cacheKey));
     if(cached && cached.savedAt<=now && now-cached.savedAt<SIX_HOURS && Array.isArray(cached.data?.jobs) && Array.isArray(cached.data?.sources) && cached.data.sources.length && cached.data.sources.every(s=>s.ok))return {...cached.data,localCache:true};
   }catch{/* Discovery cache is disposable, unlike the user's saved applications. */}
-  const response=await fetcher('/api/jobs',{headers:{'X-Requested-With':'ProximoPasso'},signal:AbortSignal.timeout(25000)});
+  const response=await fetcher(catalog?'/api/catalog':'/api/jobs',{headers:{'X-Requested-With':'ProximoPasso'},signal:AbortSignal.timeout(25000),...(catalog?{credentials:'omit'}:{})});
   const data=await response.json();
   if(!response.ok || !Array.isArray(data.jobs) || !Array.isArray(data.sources) || !data.sources.some(s=>s.ok))throw new Error('Não foi possível consultar as fontes. Suas vagas foram mantidas.');
   if(data.sources.every(s=>s.ok)) {
     const checkedAt=Date.parse(data.checkedAt);
     const savedAt=Math.min(now,Number.isFinite(checkedAt)?checkedAt:now);
-    try{storage.setItem(FEED_CACHE_KEY,JSON.stringify({savedAt,data}));}catch{/* Cache quota must not block discovery. */}
+    try{storage.setItem(cacheKey,JSON.stringify({savedAt,data}));}catch{/* Cache quota must not block discovery. */}
   }
   return data;
 }

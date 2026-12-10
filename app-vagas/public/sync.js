@@ -29,15 +29,18 @@ export function bootstrap(state,seed=[],now=Date.now()) {
   return {...checked,sync:{version:1,clocks,deleted}};
 }
 
-export function recordChanges(previous,next,seed=[],now=Date.now(),actor=crypto.randomUUID(),{discovery=false}={}) {
+export function recordChanges(previous,next,seed=[],now=Date.now(),actor=crypto.randomUUID(),{discovery=false,bookmark=false}={}) {
   const before=bootstrap(previous,seed,now),jobs=validateJobs(next.jobs);
   const sync=structuredClone(before.sync),stamp=[Math.max(now,maxClock(before)+1),actor];
   const old=new Map(before.jobs.map(job=>[job.id,job])),ids=new Set(jobs.map(job=>job.id));
   for(const job of jobs){
     const prior=old.get(job.id),fields={...sync.clocks[job.id]};
-    const change=discovery && !prior?BASE:stamp;
+    const change=(discovery || bookmark) && !prior?BASE:stamp;
     for(const field of JOB_FIELDS)if(!prior || canonical(prior[field])!==canonical(job[field]))fields[field]=change;
     if(!prior || prior.status!==job.status || prior.appliedAt!==job.appliedAt)fields.status=fields.appliedAt=change;
+    // Saving an ad is not an explicit reset of its status/content on another
+    // device. Only identity is a new edit, so a deliberate re-save can restore it.
+    if(bookmark && !prior)fields.id=stamp;
     sync.clocks[job.id]=fields;
   }
   for(const id of old.keys())if(!ids.has(id)){sync.deleted[id]=stamp;delete sync.clocks[id];}
@@ -72,10 +75,13 @@ export function mergeStates(left,right) {
   entries.forEach(entry=>{const id=entry.job.id;if(!groups.has(id))groups.set(id,[]);groups.get(id).push(entry);});
   const jobs=[],clocks=Object.create(null);
   for(const group of groups.values()){
-    const {job,fields}=mergeRecords(group);
-    const removal=deleted[job.id];
+    const removal=deleted[group[0].job.id];
     // Deletion wins discovery/stale edits, but a later explicit restore can revive it.
-    if(removal && compare(removal,fields.id)>=0)continue;
+    // Discard the deleted incarnation before merging fields, otherwise a stale
+    // device can resurrect its application/notes into a fresh bookmark.
+    const live=group.filter(entry=>!removal || compare(entry.fields.id,removal)>0);
+    if(!live.length)continue;
+    const {job,fields}=mergeRecords(live);
     jobs.push(job);clocks[job.id]=fields;
   }
   jobs.sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0);
@@ -83,11 +89,11 @@ export function mergeStates(left,right) {
   return bootstrap({jobs,dismissedFeedKeys:[...new Set([...a.dismissedFeedKeys,...b.dismissedFeedKeys])].sort(),sync:{version:1,clocks,deleted}});
 }
 
-export function createSync({read,write,status,seed,fetcher=fetch}) {
+export function createSync({read,write,status,seed,fetcher=fetch,endpoint='/api/sync',account}) {
   let busy=false,pending=false,timer,configured=true;
-  const headers={'X-Requested-With':'ProximoPasso','Content-Type':'application/json'};
+  const headers={'X-Requested-With':'ProximoPasso','Content-Type':'application/json',...(account?{'X-Account':account}:{})};
   async function request(method,body){
-    const response=await fetcher('/api/sync',{method,headers,cache:'no-store',signal:AbortSignal.timeout(25000),...(body?{body:JSON.stringify(body)}:{})});
+    const response=await fetcher(endpoint,{method,headers,cache:'no-store',signal:AbortSignal.timeout(25000),...(body?{body:JSON.stringify(body)}:{})});
     if(response.status===409)return {conflict:true};
     if(!response.ok)throw new Error('Nuvem indisponível');
     return response.json();

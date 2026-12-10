@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DAILY_JOBS,SEED_JOBS} from '../public/seed.js';
-import {AREAS,loadState,saveJobs,serializeJobs,parseBackupState,validateJobs} from '../public/store.js';
+import {PROFILE_AREAS,loadState,saveJobs,serializeJobs,parseBackupState,validateJobs} from '../public/store.js';
 import {feedKeys,mergeCuratedJobs,mergeFeedJobs,requestFeeds,FEED_CACHE_KEY} from '../public/feeds.js';
 
 const feed={...SEED_JOBS[0],id:'feed-remotive-1',company:'Nova empresa',title:'Junior Data Analyst',url:'https://remotive.com/remote-jobs/1',source:'Remotive',message:'',notes:'',status:'Nova',appliedAt:''};
@@ -14,7 +14,7 @@ test('um navegador novo carrega a seleção inicial e só acrescenta vagas diár
   const onVerificationDay=mergeCuratedJobs(initial.jobs,DAILY_JOBS,initial.dismissedFeedKeys,'2026-12-10');
   const added=onVerificationDay.jobs.slice(initial.jobs.length);
   assert.equal(added.length,DAILY_JOBS.length);
-  assert.deepEqual([...new Set(added.map(job=>job.area))].sort(),[...AREAS].sort());
+  assert.deepEqual([...new Set(added.map(job=>job.area))].sort(),[...PROFILE_AREAS].sort());
   assert.ok(added.every(job=>job.status==='Nova' && !job.appliedAt && job.message.length>200));
   const later=mergeCuratedJobs(initial.jobs,DAILY_JOBS,initial.dismissedFeedKeys,'2027-02-23');
   assert.deepEqual(later.jobs,[...initial.jobs,...validateJobs(DAILY_JOBS.filter(job=>!job.deadline))]);

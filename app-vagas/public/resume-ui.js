@@ -64,7 +64,7 @@ export async function openResume(job) {
   busy(true);
   // Base prefilling is local to this server: opening the dialog does not call AI.
   try {
-    const response = await request('./api/resume/base',{job:activeJob},controller.signal);
+    const response = await request('/api/resume/base',{job:activeJob},controller.signal);
     const result = await response.json();
     if(version!==requestVersion)return;
     drafts.set(draftKey(job),result);paint(result);
@@ -88,7 +88,7 @@ $('#generate-resume').addEventListener('click',async()=>{
   $('#resume-error').textContent='';$('#resume-action-status').textContent='';
   busy(true);
   try {
-    const response = await request('./api/resume',{job:{...activeJob,description}},signal);
+    const response = await request('/api/resume',{job:{...activeJob,description}},signal);
     const result = await response.json();
     if(version!==requestVersion)return;
     // A provider failure is not permission to erase an existing reviewed draft.
@@ -118,7 +118,7 @@ $('#download-resume-text').addEventListener('click',()=>{
 $('#download-resume-pdf').addEventListener('click',async()=>{
   const button=$('#download-resume-pdf');button.disabled=true;$('#resume-error').textContent='';
   try {
-    const response=await request('./api/resume/pdf',{text:$('#resume-text').value});
+    const response=await request('/api/resume/pdf',{text:$('#resume-text').value});
     saveFile(await response.blob(),'Curriculo_Jerfferson_de_Carvalho_Santos_Adaptado.pdf');
     $('#resume-action-status').textContent='PDF baixado com o texto revisado.';
   } catch(error) {$('#resume-error').textContent=`${error.message} Você também pode baixar o texto.`;}

@@ -1,0 +1,64 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {SEED_JOBS} from '../public/seed.js';
+import {STORAGE_KEY,validateJobs} from '../public/store.js';
+import {CATALOG_CACHE_KEY,FEED_CACHE_KEY,requestFeeds} from '../public/feeds.js';
+import {VISITOR_KEY,memberKey,loadVisitorJobs,saveVisitorJobs,trackVisitorJob} from '../public/catalog-state.js';
+import {createSync,recordChanges,mergeStates} from '../public/sync.js';
+const storage=()=>{const values=new Map();return {getItem:key=>values.get(key)??null,setItem:(key,value)=>values.set(key,value)};};
+
+test('late bookmark on a fresh/offline device preserves an earlier cloud application and explicit resets still work',()=>{
+  const empty={jobs:[],dismissedFeedKeys:[]},job=SEED_JOBS[0],when='2026-12-10T12:00:00.000Z';
+  const phone=recordChanges(empty,{...empty,jobs:[{...trackVisitorJob([],job,'Aplicada',when)[0],notes:'A entrevista está combinada'}]},[],100,'phone');
+  const laptop=recordChanges(empty,{...empty,jobs:trackVisitorJob([],job)},[],200,'laptop',{bookmark:true});
+  const merged=mergeStates(phone,laptop);
+  assert.equal(merged.jobs[0].status,'Aplicada');assert.equal(merged.jobs[0].appliedAt,when);
+  assert.equal(merged.jobs[0].notes,'A entrevista está combinada');
+  const reset=recordChanges(merged,{...merged,jobs:trackVisitorJob(merged.jobs,job,'Nova')},[],300,'laptop');
+  assert.equal(mergeStates(phone,reset).jobs[0].status,'Nova');
+  const removed=recordChanges(merged,{...empty,jobs:[]},[],300,'phone');
+  const restored=recordChanges(empty,{...empty,jobs:trackVisitorJob([],job)},[],400,'laptop',{bookmark:true});
+  assert.equal(mergeStates(removed,restored).jobs.length,1);
+  for(const merged of [mergeStates(mergeStates(removed,restored),phone),mergeStates(phone,mergeStates(restored,removed))]){
+    assert.equal(merged.jobs[0].status,'Nova');assert.equal(merged.jobs[0].appliedAt,'');assert.equal(merged.jobs[0].notes,'');
+  }
+});
+
+test('guest and each member use separate keys and never read or overwrite the owner history',()=>{
+  const disk=storage();disk.setItem(STORAGE_KEY,'PRIVATE OWNER BYTES');
+  assert.deepEqual(loadVisitorJobs(disk),[]);
+  const jobs=trackVisitorJob([],SEED_JOBS[0],'Aplicada','2026-12-10T12:00:00.000Z');
+  saveVisitorJobs(disk,jobs);
+  saveVisitorJobs(disk,[{...jobs[0],status:'Entrevista'}],{},memberKey('alice'));
+  assert.equal(loadVisitorJobs(disk)[0].status,'Aplicada');
+  assert.equal(loadVisitorJobs(disk,memberKey('alice'))[0].status,'Entrevista');
+  assert.deepEqual(loadVisitorJobs(disk,memberKey('bruno')),[]);
+  assert.equal(disk.getItem(STORAGE_KEY),'PRIVATE OWNER BYTES');
+  const corrupt='not JSON';disk.setItem(VISITOR_KEY,corrupt);
+  assert.throws(()=>loadVisitorJobs(disk));assert.equal(disk.getItem(VISITOR_KEY),corrupt);
+});
+test('visitor status tracking preserves dates, avoids duplicates, and saved jobs outlive catalog disappearance',()=>{
+  const disk=storage(),now='2026-12-10T12:00:00.000Z';
+  const once=trackVisitorJob([],SEED_JOBS[0],'Aplicada',now);
+  const twice=trackVisitorJob(once,SEED_JOBS[0],'Entrevista');
+  assert.equal(twice.length,1);assert.equal(twice[0].appliedAt,now);
+  saveVisitorJobs(disk,twice);assert.equal(loadVisitorJobs(disk)[0].status,'Entrevista');
+  const reset=trackVisitorJob(twice,SEED_JOBS[0],'Nova');assert.equal(reset[0].appliedAt,'');
+});
+test('general catalogue cache and endpoint never reuse profile data or send owner credentials',async()=>{
+  const disk=storage(),now=Date.now();disk.setItem(FEED_CACHE_KEY,JSON.stringify({savedAt:now,data:{jobs:SEED_JOBS,sources:[{ok:true}]}}));
+  let calls=0;
+  const general={jobs:[],sources:[{name:'Remotive',ok:true}],checkedAt:new Date(now).toISOString()};
+  const fetcher=async(url,options)=>{calls++;assert.equal(url,'/api/catalog');assert.equal(options.credentials,'omit');return {ok:true,json:async()=>general};};
+  assert.deepEqual((await requestFeeds(disk,fetcher,now,{catalog:true})).jobs,[]);
+  await requestFeeds(disk,fetcher,now+1000,{catalog:true});assert.equal(calls,1);
+  assert.ok(disk.getItem(CATALOG_CACHE_KEY));assert.ok(disk.getItem(FEED_CACHE_KEY).includes(SEED_JOBS[0].message));
+});
+test('member sync carries the account guard and never calls the owners sync endpoint',async()=>{
+  let state={jobs:validateJobs([]),dismissedFeedKeys:[]};
+  const engine=createSync({seed:[],account:'alice',endpoint:'/api/member/sync',read:()=>state,write:next=>{state=next;},status:()=>{},fetcher:async(url,options)=>{
+    assert.equal(url,'/api/member/sync');assert.equal(options.headers['X-Account'],'alice');
+    return {ok:true,json:async()=>options.method==='GET'?{configured:true,state:null,revision:null}:{configured:true,revision:'new'}};
+  }});
+  await engine.run();assert.equal(state.jobs.length,0);
+});

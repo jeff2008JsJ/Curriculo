@@ -12,12 +12,18 @@ from urllib.parse import urlsplit
 from resume import MAX_BODY, base_result, generate_resume, load_profile, make_pdf, validate_job
 from jobfeeds import discover_jobs
 from cloudsync import MAX_SYNC_BYTES, Conflict, read_state, write_state
+import accounts
 
 ROOT = Path(__file__).resolve().parent
 PUBLIC = ROOT / "public"
 FILES = {
-    "/": (PUBLIC / "index.html", "text/html; charset=utf-8"),
-    "/index.html": (PUBLIC / "index.html", "text/html; charset=utf-8"),
+    "/": (PUBLIC / "catalog.html", "text/html; charset=utf-8"),
+    "/index.html": (PUBLIC / "catalog.html", "text/html; charset=utf-8"),
+    "/painel": (PUBLIC / "index.html", "text/html; charset=utf-8"),
+    "/painel/": (PUBLIC / "index.html", "text/html; charset=utf-8"),
+    "/catalog.js": (PUBLIC / "catalog.js", "text/javascript; charset=utf-8"),
+    "/catalog-state.js": (PUBLIC / "catalog-state.js", "text/javascript; charset=utf-8"),
+    "/catalog.css": (PUBLIC / "catalog.css", "text/css; charset=utf-8"),
     "/styles.css": (PUBLIC / "styles.css", "text/css; charset=utf-8"),
     "/ios.css": (PUBLIC / "ios.css", "text/css; charset=utf-8"),
     "/manifest.webmanifest": (PUBLIC / "manifest.webmanifest", "application/manifest+json; charset=utf-8"),
@@ -35,6 +41,15 @@ FILES = {
     # Mesmo PDF do link raw do repositório, com cabeçalho para baixar em vez de abrir.
     "/curriculo.pdf": (ROOT.parent / "curriculo.pdf", "application/pdf"),
 }
+
+# An explicit public allowlist: no profile seed, resume, AI, sync or private UI.
+PUBLIC_ROUTES = frozenset({
+    "/", "/index.html", "/catalog.js", "/catalog-state.js", "/catalog.css",
+    "/store.js", "/feeds.js", "/ui.js", "/icon.svg", "/apple-touch-icon.png",
+    "/icon-192.png", "/icon-512.png", "/manifest.webmanifest", "/api/catalog",
+    "/sync.js", "/api/account", "/api/member/sync",
+})
+MEMBER_POST_ROUTES = {"/api/account/register", "/api/account/login", "/api/account/logout", "/api/member/sync"}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -62,12 +77,15 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         return False
 
-    def reply(self, status, data, mime="application/json; charset=utf-8", filename=None):
+    def reply(self, status, data, mime="application/json; charset=utf-8", filename=None, cookie=None):
         self.send_response(status)
         self.send_header("Content-Type", mime)
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
+        if cookie is not None:
+            secure = "; Secure" if self.require_password or os.environ.get("VERCEL") == "1" else ""
+            self.send_header("Set-Cookie", f"{accounts.COOKIE}={cookie}; Path=/; HttpOnly; SameSite=Lax; Max-Age={accounts.SESSION_SECONDS if cookie else 0}{secure}")
         if filename:
             self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
         self.end_headers()
@@ -77,14 +95,24 @@ class Handler(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError):
             pass
 
-    def json_reply(self, status, value):
-        self.reply(status, json.dumps(value, ensure_ascii=False).encode("utf-8"))
+    def json_reply(self, status, value, cookie=None):
+        self.reply(status, json.dumps(value, ensure_ascii=False).encode("utf-8"), cookie=cookie)
+
+    def member(self):
+        current = accounts.session(self.headers.get("Cookie"))
+        if not current:
+            raise accounts.AccountError("Entre na sua conta para sincronizar.", 401)
+        # A cookie can change in another tab while a sync is in flight. Never
+        # let an old tab's state land in a different, newly signed-in account.
+        if self.headers.get("X-Account") != current["account"]["username"]:
+            raise accounts.AccountError("Sua conta mudou. Recarregue a página.", 403)
+        return current["account"]
 
     def do_POST(self):
-        if not self.authorized():
-            return
         route = urlsplit(self.path).path
-        if route not in {"/api/resume", "/api/resume/base", "/api/resume/pdf", "/api/sync"}:
+        if route not in MEMBER_POST_ROUTES and not self.authorized():
+            return
+        if route not in MEMBER_POST_ROUTES | {"/api/resume", "/api/resume/base", "/api/resume/pdf", "/api/sync"}:
             self.json_reply(404, {"error": "Rota não encontrada."})
             return
         # A custom header + JSON require a preflight from foreign origins. No CORS is enabled.
@@ -98,14 +126,24 @@ class Handler(BaseHTTPRequestHandler):
             if self.headers.get("Transfer-Encoding"):
                 raise ValueError("Formato de requisição não permitido.")
             length = int(self.headers.get("Content-Length", "0"))
-            if not 0 < length <= (MAX_SYNC_BYTES if route == "/api/sync" else MAX_BODY):
+            if not 0 < length <= (MAX_SYNC_BYTES if route in {"/api/sync", "/api/member/sync"} else MAX_BODY):
                 self.json_reply(413, {"error": "O conteúdo excede o limite permitido."})
                 return
             raw = self.rfile.read(length)
             if len(raw) != length:
                 raise ValueError("Requisição incompleta.")
             payload = json.loads(raw)
-            if route == "/api/sync":
+            if route in {"/api/account/register", "/api/account/login"}:
+                action = accounts.register if route.endswith("register") else accounts.login
+                account, token = action(payload)
+                self.json_reply(200, {"account": account}, cookie=token)
+            elif route == "/api/account/logout":
+                accounts.logout(self.headers.get("Cookie"))
+                self.json_reply(200, {"account": None}, cookie="")
+            elif route == "/api/member/sync":
+                member = self.member()
+                self.json_reply(200, write_state(payload, path=accounts.member_path(member["username"])))
+            elif route == "/api/sync":
                 self.json_reply(200, write_state(payload))
             elif route == "/api/resume/pdf":
                 if not isinstance(payload, dict):
@@ -116,6 +154,8 @@ class Handler(BaseHTTPRequestHandler):
                 profile = load_profile()
                 result = base_result(profile, job) if route.endswith("/base") else generate_resume(profile, job)
                 self.json_reply(200, result)
+        except accounts.AccountError as error:
+            self.json_reply(error.status, {"error": str(error)})
         except Conflict:
             self.json_reply(409, {"error": "Há alterações em outro aparelho. Consulte a nuvem e tente novamente."})
         except (ValueError, UnicodeError):
@@ -132,9 +172,35 @@ class Handler(BaseHTTPRequestHandler):
         self.serve(head=True)
 
     def serve(self, head):
-        if not self.authorized():
-            return
         route = urlsplit(self.path).path
+        if route not in PUBLIC_ROUTES and not self.authorized():
+            return
+        if route in {"/api/account", "/api/member/sync"}:
+            if self.headers.get("Sec-Fetch-Site") == "cross-site" or self.headers.get("X-Requested-With") != "ProximoPasso":
+                self.json_reply(403, {"error": "Abra esta ação pelo catálogo."})
+                return
+            try:
+                if route == "/api/account":
+                    current = accounts.session(self.headers.get("Cookie"))
+                    self.json_reply(200, {"account": current["account"] if current else None})
+                else:
+                    member = self.member()
+                    self.json_reply(200, read_state(path=accounts.member_path(member["username"])))
+            except accounts.AccountError as error:
+                self.json_reply(error.status, {"error": str(error)})
+            except (OSError, ValueError, KeyError, TypeError):
+                self.json_reply(503, {"error": "Conta indisponível. Seus dados locais foram mantidos."})
+            return
+        if route == "/api/catalog":
+            if self.headers.get("Sec-Fetch-Site") == "cross-site":
+                self.json_reply(403, {"error": "Abra esta ação pelo catálogo de vagas."})
+                return
+            if head:
+                self.reply(200, b"")
+                return
+            result = discover_jobs(catalog=True)
+            self.json_reply(200 if any(s["ok"] for s in result["sources"]) else 503, result)
+            return
         if route == "/api/sync":
             if self.headers.get("X-Requested-With") != "ProximoPasso" or self.headers.get("Sec-Fetch-Site") == "cross-site":
                 self.json_reply(403, {"error": "Abra esta ação pelo painel de vagas."})
@@ -172,7 +238,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", mime)
         self.send_header("Content-Length", str(len(data)))
-        self.send_header("Cache-Control", "no-cache")
+        self.send_header("Cache-Control", "no-cache" if route in PUBLIC_ROUTES else "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'")

@@ -4,7 +4,7 @@
   "short_name": "Próximo passo",
   "description": "Suas vagas de TI, candidaturas e currículo em um só lugar.",
   "lang": "pt-BR",
-  "start_url": "./",
+  "start_url": "/painel",
   "scope": "./",
   "display": "standalone",
   "background_color": "#f7f9fc",

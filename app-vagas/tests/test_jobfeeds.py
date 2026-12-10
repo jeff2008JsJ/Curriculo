@@ -46,6 +46,41 @@ class FeedTest(unittest.TestCase):
         self.assertIsNone(jobfeeds.normalize_job("Jobicy", {**row, "expiryDate": "2000-01-01"}))
         self.assertIsNone(jobfeeds.normalize_job("Jobicy", {**row, "jobLevelSlugs": ["senior"]}))
 
+    def test_general_catalogue_accepts_other_areas_and_levels_without_broadening_personal_selection(self):
+        row = {**RAW, "title": "Platform Engineer", "category": "Software Development"}
+        self.assertEqual(jobfeeds.normalize_job("Remotive", row, catalog=True)["area"], "Desenvolvimento")
+        self.assertIsNone(jobfeeds.normalize_job("Remotive", row))
+        self.assertEqual(jobfeeds.catalog_area_for("UX Designer", "Software Development"), "Design")
+        for title, area in (("Senior Marketing Manager", "Marketing e Comunicação"), ("Account Executive", "Vendas e Comercial"), ("Customer Support", "Atendimento e Suporte"), ("UX Designer", "Design"), ("Accountant", "Finanças e Administração"), ("Talent Recruiter", "Recursos Humanos"), ("Research Scientist", "Outras áreas")):
+            row = {**RAW, "title": title}
+            self.assertIsNone(jobfeeds.normalize_job("Remotive", row))
+            self.assertEqual(jobfeeds.normalize_job("Remotive", row, catalog=True)["area"], area)
+        for change in ({"company_name": "Metalfrio"}, {"candidate_required_location": "USA"}, {"expiryDate": "2000-01-01", "url": "javascript:alert(1)"}):
+            self.assertIsNone(jobfeeds.normalize_job("Remotive", {**RAW, **change}, catalog=True))
+
+    def test_profile_and_catalogue_share_one_upstream_cache_and_hide_internal_classification(self):
+        rows = {"jobs": [RAW, {**RAW, "id": 456, "title": "Senior Marketing Manager", "url": "https://remotive.com/remote-jobs/456"}]}
+        def upstream(request, **kwargs):
+            return io.BytesIO(json.dumps(rows if "remotive" in request.full_url else {"jobs": []}).encode())
+        with patch("jobfeeds.urlopen", side_effect=upstream) as provider:
+            profile = jobfeeds.discover_jobs()
+            catalog = jobfeeds.discover_jobs(catalog=True)
+        self.assertEqual(provider.call_count, 2)
+        self.assertEqual(len(profile["jobs"]), 1)
+        self.assertEqual(len(catalog["jobs"]), 2)
+        self.assertNotIn("_profileEligible", json.dumps(catalog))
+
+    def test_bad_level_row_does_not_discard_valid_jobicy_rows_in_either_view(self):
+        row = {"id": 71, "url": "https://jobicy.com/jobs/71", "jobTitle": "Data Analyst", "companyName": "Example", "jobGeo": "Anywhere", "jobLevelSlugs": ["junior"]}
+        rows = {"jobs": [row, {**row, "id": 72, "jobLevelSlugs": 123}]}
+        def upstream(request, **kwargs):
+            return io.BytesIO(json.dumps(rows if "jobicy" in request.full_url else {"jobs": []}).encode())
+        with patch("jobfeeds.urlopen", side_effect=upstream):
+            for catalog in (False, True):
+                result = jobfeeds.discover_jobs(catalog=catalog)
+                self.assertTrue(all(source["ok"] for source in result["sources"]))
+                self.assertEqual([job["id"] for job in result["jobs"]], ["feed-jobicy-71"])
+
     def test_unsafe_urls_missing_fields_and_html_are_not_trusted(self):
         for url in ("javascript:alert(1)", "https://user:pass@remotive.com/123", "https://evil.example/123", "http://remotive.com/123"):
             self.assertIsNone(jobfeeds.normalize_job("Remotive", {**RAW, "url": url}))

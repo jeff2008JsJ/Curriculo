@@ -1,7 +1,8 @@
 export const STORAGE_KEY = 'jefferson.vagas.v1';
 export const STATUSES = ['Nova', 'Aplicada', 'Entrevista', 'Recusada'];
 export const MODALITIES = ['Remoto', 'Híbrido', 'Presencial'];
-export const AREAS = ['Dados e BI', 'Automação e Processos', 'Desenvolvimento', 'Logística/Operações'];
+export const PROFILE_AREAS = ['Dados e BI', 'Automação e Processos', 'Desenvolvimento', 'Logística/Operações'];
+export const AREAS = [...PROFILE_AREAS, 'Marketing e Comunicação', 'Vendas e Comercial', 'Atendimento e Suporte', 'Design', 'Finanças e Administração', 'Recursos Humanos', 'Outras áreas'];
 const MAX_JOBS = 2000;
 export const JOB_FIELDS = ['id','company','title','url','modalities','status','location','message','fit','notes','skills','publishedOn','deadline','verifiedOn','publicationNote','area','featured','appliedAt','updatedAt','source','sourceUrl'];
 export const safeKey = key => typeof key==='string' && key.length>0 && key.length<=100 && !['__proto__','prototype','constructor'].includes(key);
