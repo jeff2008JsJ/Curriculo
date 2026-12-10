@@ -1,7 +1,7 @@
 import {safeUrl, validateJobs} from './store.js';
 
 export const FEED_CACHE_KEY='jefferson.vagas.feeds.v1';
-export const CATALOG_CACHE_KEY='proximo-passo.catalog.feeds.v5';
+export const CATALOG_CACHE_KEY='proximo-passo.catalog.feeds.v6';
 const SIX_HOURS=6*60*60*1000;
 const normalize=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\s+/g,' ').trim();
 
@@ -37,7 +37,11 @@ export function mergeFeedJobs(current, incoming, dismissedFeedKeys=[], {catalog=
   return mergeDiscoveredJobs(current,incoming,dismissedFeedKeys,raw=>{
     const [job]=validateJobs([{...raw,status:'Nova',notes:'',message:'',appliedAt:'',updatedAt:''}]);
     if(!job.source || !job.id.startsWith(`feed-${job.source.toLowerCase()}-`))return null;
-    return catalog?{...job,pcd:raw.pcd===true}:job;
+    if(catalog){
+      job.pcd=raw.pcd===true;
+      if(Number.isFinite(Date.parse(raw.publishedAt)))job.publishedAt=raw.publishedAt;
+    }
+    return job;
   },catalog);
 }
 

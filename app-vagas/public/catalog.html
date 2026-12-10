@@ -52,10 +52,17 @@
         <label class="modality-field">Modalidade<select id="modality-filter"><option value="Todas">Todas</option></select></label>
         <label>Estado (UF)<select id="uf-filter"><option value="">Todos os estados</option></select></label>
         <label>Cidade<select id="city-filter" disabled><option value="">Selecione um estado</option></select></label>
+        <label id="publication-field" class="publication-field">Data de publicação<select id="publication-filter"><option value="">Qualquer data</option><option value="hour">Última 1 hora</option><option value="day">Último 1 dia</option><option value="week">Última 1 semana</option><option value="month">Último 1 mês</option></select></label>
         <label id="status-field" hidden>Status<select id="status-filter"><option value="Todos">Todos os status</option><option>Nova</option><option>Aplicada</option><option>Entrevista</option><option>Recusada</option></select></label>
         <label>Ordenar<select id="sort"><option value="recent">Mais recentes</option><option value="company">Empresa A–Z</option></select></label>
       </div>
       <div class="result-line"><p id="result-count" role="status"></p><button id="clear-filters" class="text-button" type="button" hidden>Limpar filtros</button></div>
+      <nav class="external-search" id="external-search" aria-label="Buscar em outros portais">
+        <p><strong>Buscar em outros portais</strong><br>Os resultados abrem no portal, em outra aba, com os filtros compatíveis.</p>
+        <a class="button secondary" data-portal="catho" target="_blank" rel="noopener noreferrer">Catho ↗</a>
+        <a class="button secondary" data-portal="infojobs" target="_blank" rel="noopener noreferrer">InfoJobs ↗</a>
+        <a class="button secondary" data-portal="indeed" target="_blank" rel="noopener noreferrer">Indeed ↗</a>
+      </nav>
       <p id="storage-warning" class="warning" role="alert" hidden></p>
       <div id="catalog-list" class="job-grid"></div>
       <div id="empty-state" class="empty-state" hidden><span aria-hidden="true">⌕</span><h3 id="empty-title">Nenhuma vaga por aqui, ainda.</h3><p id="empty-description">Tente outra busca ou atualize as fontes.</p></div>

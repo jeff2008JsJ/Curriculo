@@ -157,6 +157,16 @@ def job_dates(published, expires, *, ignore_epoch=False):
     return published, expires
 
 
+def publication_timestamp(value):
+    if not value or not re.match(r"^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}", str(value)):
+        return ""
+    try:
+        parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+        return (parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)).astimezone(timezone.utc).isoformat(timespec="milliseconds")
+    except (ValueError, OverflowError):
+        return ""
+
+
 PCD_ACRONYM = r"\bpcds?\b"
 PCD_PEOPLE = r"\bpessoas? com deficiencia\b"
 PCD_AUDIENCE = rf"(?:{PCD_ACRONYM}|{PCD_PEOPLE})"
@@ -200,8 +210,9 @@ def pcd_listing(title, description="", *, marked=False):
     return affirmative_pcd_match(description, PCD_DESCRIPTION.finditer(description))
 
 
-def feed_job(source, job_id, company, title, url, location, modality, area, published, expires, fit, *, pcd=False):
-    return {
+def feed_job(source, job_id, company, title, url, location, modality, area, published, expires, fit, *, pcd=False,
+             publication=None):
+    job = {
         "id": f"feed-{source.lower()}-{job_id}", "company": company, "title": title,
         "url": url, "location": location, "modalities": [modality],
         "area": area, "status": "Nova", "notes": "", "message": "", "skills": [],
@@ -209,6 +220,10 @@ def feed_job(source, job_id, company, title, url, location, modality, area, publ
         "verifiedOn": "", "publicationNote": f"Publicação informada por {source}",
         "featured": False, "source": source, "fit": fit, "pcd": pcd,
     }
+    timestamp = publication_timestamp(publication)
+    if timestamp:
+        job["publishedAt"] = timestamp
+    return job
 
 
 def listing_url(url):
@@ -238,7 +253,8 @@ def normalize_brazilian_job(source, raw):
         if (not re.fullmatch(r"(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+gupy\.io", parsed.hostname)
                 or not parsed.path.startswith(("/job/", "/jobs/"))):
             return None
-        published, expires = job_dates(raw.get("publishedDate"), raw.get("applicationDeadline"), ignore_epoch=True)
+        publication = raw.get("publishedDate")
+        published, expires = job_dates(publication, raw.get("applicationDeadline"), ignore_epoch=True)
         area = brazilian_area_for(title)
     else:
         location = raw.get("location") or {}
@@ -252,14 +268,16 @@ def normalize_brazilian_job(source, raw):
         url = f"https://jobs.smartrecruiters.com/{board}/{job_id}"
         if re.search(r"banco de talento|talent pool", normalized(title)):
             return None
-        published, expires = job_dates(raw.get("releasedDate"), None)
+        publication = raw.get("releasedDate")
+        published, expires = job_dates(publication, None)
         area = brazilian_area_for(title, (raw.get("function") or {}).get("id"))
     if not company or not title or not modality:
         return None
     location = ", ".join(part for part in (city, state, "Brasil") if part)
     return feed_job(provider, job_id, company, title, url, location, modality, area, published, expires,
                     f"Vaga do catálogo público de {provider}. Confira requisitos e disponibilidade no anúncio original.",
-                    pcd=pcd_listing(title, raw.get("description"), marked=provider == "Gupy" and raw.get("disabilities") is True))
+                    pcd=pcd_listing(title, raw.get("description"), marked=provider == "Gupy" and raw.get("disabilities") is True),
+                    publication=publication)
 
 
 def normalize_job(source, raw, *, catalog=False):
@@ -291,15 +309,17 @@ def normalize_job(source, raw, *, catalog=False):
         return None
     if not catalog and not remotive and any(level in {"senior", "director"} for level in levels if isinstance(level, str)):
         return None
+    publication = raw.get("publication_date" if remotive else "pubDate")
     try:
-        published, expires = job_dates(raw.get("publication_date" if remotive else "pubDate"), raw.get("expiryDate"))
+        published, expires = job_dates(publication, raw.get("expiryDate"))
     except ValueError:
         return None
     return feed_job(source, text(raw["id"], 60), company, title, url, f"Remoto · {location}", "Remoto",
                     area, published, expires,
                     f"Encontrada na API pública {source}. Confira idioma, nível, elegibilidade no Brasil e disponibilidade no anúncio; não é uma verificação manual."
                     + (" Catálogo geral, sem seleção por perfil." if catalog else ""),
-                    pcd=catalog and pcd_listing(title, raw.get("description") if remotive else raw.get("jobDescription")))
+                    pcd=catalog and pcd_listing(title, raw.get("description") if remotive else raw.get("jobDescription")),
+                    publication=publication if catalog else None)
 
 
 def pandape_posted_on(label, latest):
@@ -435,6 +455,6 @@ def discover_jobs(*, catalog=False):
     if catalog:
         fill_catalog_jobs(payload, results)
     else:
-        payload["jobs"] = [{k: v for k, v in job.items() if k not in {"_profileEligible", "pcd"}}
+        payload["jobs"] = [{k: v for k, v in job.items() if k not in {"_profileEligible", "pcd", "publishedAt"}}
                            for result in results for job in result["jobs"] if job.get("_profileEligible", True)]
     return payload
