@@ -24,7 +24,8 @@ export function bootstrap(state,seed=[],now=Date.now()) {
     fields.id=BASE;
     return [job.id,fields];
   }));
-  const deleted=Object.fromEntries(checked.dismissedFeedKeys.filter(key=>!key.startsWith('url:') && !key.startsWith('role:') && safeKey(key)).map(id=>[id,[now,'legacy']]));
+  // Old backups have no deletion date: never pretend an old exclusion happened now.
+  const deleted=Object.fromEntries(checked.dismissedFeedKeys.filter(key=>!key.startsWith('url:') && !key.startsWith('role:') && safeKey(key)).map(id=>[id,[1,'legacy']]));
   return {...checked,sync:{version:1,clocks,deleted}};
 }
 

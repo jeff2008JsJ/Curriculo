@@ -88,6 +88,15 @@ test('manual jobs union without dropping either device; malformed metadata and o
   assert.throws(()=>mergeStates(many('a'),many('b')),/2.000/);
 });
 
+test('joining legacy device cannot date an old deletion after an explicit cloud restore',()=>{
+  const original=base(),id=original.jobs[0].id;
+  const deleted=recordChanges(original,{jobs:original.jobs.slice(1),dismissedFeedKeys:[id]},seed,200,'phone');
+  const restored=recordChanges(deleted,{jobs:original.jobs,dismissedFeedKeys:[id]},seed,300,'phone');
+  const legacy=bootstrap({jobs:original.jobs.slice(1),dismissedFeedKeys:[id]},seed,999999);
+  assert.ok(find(mergeStates(restored,legacy),id));
+  assert.equal(find(mergeStates(original,legacy),id),undefined);
+});
+
 test('unconfigured/error/invalid remote never replace local data or claim cloud success',async()=>{
   for(const fetcher of [async()=>({ok:true,json:async()=>({configured:false})}),async()=>{throw Error('offline');},async()=>({ok:true,json:async()=>({configured:true,state:{},revision:'x'})})]){
     let writes=0;const statuses=[];
