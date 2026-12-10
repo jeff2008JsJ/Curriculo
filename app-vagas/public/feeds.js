@@ -1,7 +1,7 @@
 import {safeUrl, validateJobs} from './store.js';
 
 export const FEED_CACHE_KEY='jefferson.vagas.feeds.v1';
-export const CATALOG_CACHE_KEY='proximo-passo.catalog.feeds.v3';
+export const CATALOG_CACHE_KEY='proximo-passo.catalog.feeds.v4';
 const SIX_HOURS=6*60*60*1000;
 const normalize=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\s+/g,' ').trim();
 
@@ -23,7 +23,7 @@ function mergeDiscoveredJobs(current, incoming, dismissedFeedKeys, prepare, cata
     try {
       const job=prepare(raw);
       if(!job)continue;
-      if(normalize(`${job.company} ${job.title} ${job.url}`).includes('metalfrio'))continue;
+      if(!catalog && normalize(`${job.company} ${job.title} ${job.url}`).includes('metalfrio'))continue;
       const keys=feedKeys(job,catalog);
       if(keys.some(key=>blocked.has(key) || known.has(key)))continue;
       if(!catalog && current.length+added.length>=2000){limited=true;break;}

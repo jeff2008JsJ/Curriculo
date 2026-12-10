@@ -1,6 +1,6 @@
-"""Bounded, read-only discovery from public JSON endpoints; no scraping or keys."""
+"""Bounded, read-only discovery from public job feeds and career pages."""
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from html import unescape
 from itertools import zip_longest
 import json
@@ -10,6 +10,7 @@ import time
 import unicodedata
 from urllib.parse import urlencode, urlsplit
 from urllib.request import Request, urlopen
+from zoneinfo import ZoneInfo
 
 SOURCES = {
     "Remotive": "https://remotive.com/api/remote-jobs?limit=250",
@@ -20,6 +21,9 @@ GUPY_TERMS = ("logística", "operações", "administrativo", "comercial", "finan
 SP_CITIES = ("Guarulhos", "Osasco", "Barueri", "Santo André", "São Bernardo do Campo", "Campinas", "Jundiaí")
 GUPY_ENDPOINT = "https://portal.gupy.io/api/job-search/jobs?"
 SP_STATE = {"state": "São Paulo"}
+PANDAPE_SOURCE = "Pandapé · Metalfrio"
+PANDAPE_BOARD = "https://metalfriosolutions.pandape.infojobs.com.br"
+PANDAPE_MONTHS = {name: i for i, name in enumerate("jan fev mar abr mai jun jul ago set out nov dez".split(), 1)}
 CATALOG_SOURCES = {
     **{
         f"Gupy · {term}": GUPY_ENDPOINT + urlencode({"jobName": term, "limit": 90})
@@ -42,6 +46,8 @@ CATALOG_SOURCES = {
         for board in ("LouisDreyfusCompany", "BoschGroup", "Expeditors", "SyngentaGroup", "Eurofins",
                       "SGS", "Coface", "SikaAG", "QIMA", "Continental")
     },
+    PANDAPE_SOURCE: PANDAPE_BOARD + "/",
+    PANDAPE_SOURCE + " · 2": PANDAPE_BOARD + "/?pageNumber=2",
 }
 BRAZILIAN_STATES = set((
     "ac acre al alagoas ap amapa am amazonas ba bahia ce ceara df distrito-federal "
@@ -123,7 +129,8 @@ def brazilian_area_for(title, function=""):
         (r"\b(financ\w*|cobranca|faturamento|tesouraria|contas a (pagar|receber)|controladoria|fiscal)\b", "Finanças e Administração"),
         (r"\b(tecnologia da informacao|ti|infraestrutura de ti|devops|sistemas|ciberseguranca)\b", "Desenvolvimento"),
         (r"\b(logistic[ao]s?|operacoes|operacional|supply chain|estoque|estoquista|almoxarif\w*|armaz\w*|expedicao|fretes?|transportes?)\b", "Logística/Operações"),
-        (r"\b(rh|departamento pessoal|gente e gestao|recrutamento)\b", "Recursos Humanos"),
+        (r"\b(rh|dho|desenvolvimento humano e organizacional|departamento pessoal|gente e gestao|recrutamento)\b",
+         "Recursos Humanos"),
     ):
         if re.search(pattern, value):
             return area
@@ -204,7 +211,7 @@ def normalize_brazilian_job(source, raw):
             return None
         published, expires = job_dates(raw.get("releasedDate"), None)
         area = brazilian_area_for(title, (raw.get("function") or {}).get("id"))
-    if not company or not title or not modality or "metalfrio" in normalized(f"{company} {title} {url}"):
+    if not company or not title or not modality:
         return None
     location = ", ".join(part for part in (city, state, "Brasil") if part)
     return feed_job(provider, job_id, company, title, url, location, modality, area, published, expires,
@@ -227,7 +234,7 @@ def normalize_job(source, raw, *, catalog=False):
         return None
     if parsed.hostname != source_host:
         return None
-    if "metalfrio" in normalized(" ".join((company, title, url))):
+    if not catalog and "metalfrio" in normalized(" ".join((company, title, url))):
         return None
     category = text(raw.get("category") if remotive else raw.get("jobIndustry"), 200)
     area = catalog_area_for(title, category) if catalog else area_for(title)
@@ -250,14 +257,69 @@ def normalize_job(source, raw, *, catalog=False):
                     + (" Catálogo geral, sem seleção por perfil." if catalog else ""))
 
 
+def pandape_posted_on(label, latest):
+    match = re.fullmatch(r"(\d{1,2}) ([a-z]{3})", normalized(label))
+    if not match or match[2] not in PANDAPE_MONTHS:
+        return None
+    month, day = PANDAPE_MONTHS[match[2]], int(match[1])
+    year = latest.year - ((month, day) > (latest.month, latest.day))
+    try:
+        return date(year, month, day)
+    except ValueError:
+        return None
+
+
+def pandape_jobs(raw):
+    page = raw.decode("utf-8")
+    if 'id="VacancyList"' not in page:
+        raise ValueError("Quadro de vagas inválido")
+
+    cards = re.finditer(r'<a\b(?=[^>]*\bclass="[^"]*\bcard-vacancy\b[^"]*")'
+                        r'(?=[^>]*\bhref="/Detail/(\d{1,30})")[^>]*>(.*?)</a>', page, re.S)
+
+    def field(pattern, card):
+        match = re.search(pattern, card, re.S)
+        return text(match[1]) if match else ""
+
+    jobs = []
+    latest = datetime.now(ZoneInfo("America/Sao_Paulo")).date()
+    for match in cards:
+        job_id, card = match.groups()
+        # The board shows only day/month, in newest-first order.
+        published = pandape_posted_on(field(r'<div\b[^>]*\bclass="[^"]*\bvacancy-date\b[^"]*"[^>]*>(.*?)</div>', card), latest)
+        if published:
+            latest = published
+        title = field(r"<h3\b[^>]*>(.*?)</h3>", card)
+        if not title or re.search(r"banco de talentos?|talent pool", normalized(title)):
+            continue
+        location = field(r'\bicon-location-pin-1"[^>]*></i>\s*</div>\s*([^<]+)', card)
+        place = re.fullmatch(r"(.+) - ([A-Z]{2})", location)
+        workplace = field(r'\bicon-(?:buildings|building-house)"[^>]*></i>\s*</div>\s*([^<]+)', card)
+        modality = {"presencial": "Presencial", "hibrido": "Híbrido", "remoto": "Remoto",
+                    "home office": "Remoto"}.get(normalized(workplace))
+        if not place or place[2].lower() not in BRAZILIAN_STATES or not modality:
+            continue
+        jobs.append(feed_job("Pandapé", job_id, "Metalfrio Solutions", title, f"{PANDAPE_BOARD}/Detail/{job_id}",
+                             f"{place[1]}, {place[2]}, Brasil", modality, brazilian_area_for(title),
+                             published.isoformat() if published else "", "",
+                             "Vaga no quadro oficial da Metalfrio. Confira a disponibilidade no anúncio original."))
+        if len(jobs) >= 20:
+            break
+    return jobs
+
+
 def fetch_source(source):
     brazilian = source in CATALOG_SOURCES
+    pandape = source.startswith(PANDAPE_SOURCE)
     url = CATALOG_SOURCES[source] if brazilian else SOURCES[source]
-    request = Request(url, headers={"Accept": "application/json", "User-Agent": "ProximoPasso/1.0 (job dashboard)"})
+    request = Request(url, headers={"Accept": "text/html" if pandape else "application/json",
+                                    "User-Agent": "ProximoPasso/1.0 (job dashboard)"})
     with urlopen(request, timeout=CATALOG_SOURCE_TIMEOUT if brazilian else 10) as response:
         raw = response.read(MAX_BYTES + 1)
     if len(raw) > MAX_BYTES:
         raise ValueError("Feed excede o limite")
+    if pandape:
+        return pandape_jobs(raw)
     payload = json.loads(raw)
     rows_key = "data" if source.startswith("Gupy · ") else "content" if brazilian else "jobs"
     limit = {"data": 100, "content": 100, "jobs": 250}[rows_key]

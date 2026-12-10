@@ -4,6 +4,7 @@ import json
 import os
 import threading
 import unittest
+from datetime import date, datetime
 from http.client import HTTPConnection
 from http.server import ThreadingHTTPServer
 from unittest.mock import patch
@@ -66,20 +67,21 @@ class FeedTest(unittest.TestCase):
             row = {**RAW, "title": title}
             self.assertIsNone(jobfeeds.normalize_job("Remotive", row))
             self.assertEqual(jobfeeds.normalize_job("Remotive", row, catalog=True)["area"], area)
-        for change in ({"company_name": "Metalfrio"}, {"candidate_required_location": "USA"}, {"expiryDate": "2000-01-01", "url": "javascript:alert(1)"}):
+        for change in ({"candidate_required_location": "USA"}, {"expiryDate": "2000-01-01", "url": "javascript:alert(1)"}):
             self.assertIsNone(jobfeeds.normalize_job("Remotive", {**RAW, **change}, catalog=True))
 
     @patch("jobfeeds.CATALOG_SOURCES", {})
     def test_profile_and_catalogue_share_one_upstream_cache_and_hide_internal_classification(self):
-        rows = {"jobs": [RAW, {**RAW, "id": 456, "title": "Senior Marketing Manager", "url": "https://remotive.com/remote-jobs/456"}]}
+        rows = {"jobs": [RAW, {**RAW, "id": 456, "title": "Senior Marketing Manager", "url": "https://remotive.com/remote-jobs/456"},
+                         {**RAW, "id": 789, "company_name": "Metalfrío", "url": "https://remotive.com/remote-jobs/789"}]}
         def upstream(request, **kwargs):
             return io.BytesIO(json.dumps(rows if "remotive" in request.full_url else {"jobs": []}).encode())
         with patch("jobfeeds.urlopen", side_effect=upstream) as provider:
             profile = jobfeeds.discover_jobs()
             catalog = jobfeeds.discover_jobs(catalog=True)
         self.assertEqual(provider.call_count, 2)
-        self.assertEqual(len(profile["jobs"]), 1)
-        self.assertEqual(len(catalog["jobs"]), 2)
+        self.assertEqual([job["id"] for job in profile["jobs"]], ["feed-remotive-123"])
+        self.assertEqual([job["id"] for job in catalog["jobs"]], ["feed-remotive-123", "feed-remotive-456", "feed-remotive-789"])
         self.assertNotIn("_profileEligible", json.dumps(catalog))
 
     @patch("jobfeeds.CATALOG_SOURCES", {})
@@ -238,17 +240,67 @@ class BrazilianCatalogTest(unittest.TestCase):
         self.assertEqual(catalog["jobs"][1]["url"], "https://jobs.smartrecruiters.com/Expeditors/744000166429984")
         self.assertTrue(all(job["verifiedOn"] == "" for job in catalog["jobs"]))
 
-    def test_filters_non_brazilian_expired_talent_pool_and_metalfrio_rows(self):
+    def test_filters_non_brazilian_expired_and_talent_pool_rows(self):
         for change in ({"state": "Lisboa"}, {"state": ""},
-                       {"type": "vacancy_type_talent_pool"}, {"careerPageName": "Metalfrío"},
-                       {"jobUrl": "https://metalfrio.gupy.io/jobs/17"},
+                       {"type": "vacancy_type_talent_pool"},
                        {"jobUrl": "https://novostalentos_confidencial.gupy.io/jobs/17"}):
             self.assertIsNone(jobfeeds.normalize_brazilian_job(GUPY_SOURCE, {**GUPY_ROW, **change}))
         with self.assertRaises(ValueError):
             jobfeeds.normalize_brazilian_job(GUPY_SOURCE, {**GUPY_ROW, "applicationDeadline": "2000-01-01"})
         for change in ({"location": {**SMART_ROW["location"], "country": "us"}},
-                       {"name": "Banco de Talentos"}, {"company": {**SMART_ROW["company"], "name": "Metalfrío"}}):
+                       {"name": "Banco de Talentos"}):
             self.assertIsNone(jobfeeds.normalize_brazilian_job(SMART_SOURCE, {**SMART_ROW, **change}))
+
+    def test_public_brazilian_sources_accept_metalfrio(self):
+        gupy = {**GUPY_ROW, "careerPageName": "Metalfrío", "jobUrl": "https://metalfrio.gupy.io/jobs/17"}
+        smart = {**SMART_ROW, "company": {**SMART_ROW["company"], "name": "Metalfrío"}}
+        for source, row in ((GUPY_SOURCE, gupy), (SMART_SOURCE, smart)):
+            self.assertEqual(jobfeeds.normalize_brazilian_job(source, row)["company"], "Metalfrío")
+
+    def test_pandape_board_is_catalog_only_and_skips_talent_pools(self):
+        def card(job_id, title):
+            return f'''<a class="card card-vacancy" href="/Detail/{job_id}">
+              <h3>{title}</h3><div><i class="icon icon-location-pin-1"></i></div>
+              S&#xE3;o Paulo - SP <div><i class="icon icon-building-house"></i></div>H&#xED;brido
+              <div class="vacancy-date font-sm">07 dez</div>
+            </a>'''
+
+        html = '<div id="VacancyList">' + card(123, "Analista de Estoque") + card(124, "Banco de Talentos") + "</div>"
+        sources = {jobfeeds.PANDAPE_SOURCE: jobfeeds.CATALOG_SOURCES[jobfeeds.PANDAPE_SOURCE]}
+
+        def upstream(request, **kwargs):
+            if request.full_url in sources.values():
+                self.assertEqual(request.get_header("Accept"), "text/html")
+                return io.BytesIO(html.encode())
+            return io.BytesIO(b'{"jobs":[]}')
+
+        with (patch("jobfeeds.CATALOG_SOURCES", sources), patch("jobfeeds.urlopen", side_effect=upstream) as fetch,
+              patch("jobfeeds.datetime", wraps=datetime) as clock):
+            clock.now.return_value = datetime(2026, 12, 10)
+            self.assertEqual(jobfeeds.discover_jobs()["jobs"], [])
+            self.assertEqual(fetch.call_count, 2)
+            jobs = jobfeeds.discover_jobs(catalog=True)["jobs"]
+            self.assertEqual(fetch.call_count, 3)
+        self.assertEqual(len(jobs), 1)
+        self.assertEqual(jobs[0]["location"], "São Paulo, SP, Brasil")
+        self.assertEqual(jobs[0]["modalities"], ["Híbrido"])
+        self.assertEqual(jobs[0]["url"], f"{jobfeeds.PANDAPE_BOARD}/Detail/123")
+        self.assertEqual(jobs[0]["publishedOn"], "2026-12-07")
+
+    def test_pandape_day_and_month_dates_follow_the_board_across_years(self):
+        latest = date(2027, 1, 8)
+        parsed = []
+        for label in ("5 jan", "30 dez", "30 jan", "13 out"):
+            latest = jobfeeds.pandape_posted_on(label, latest)
+            parsed.append(latest.isoformat())
+        self.assertEqual(parsed, ["2027-01-05", "2026-12-30", "2026-01-30", "2025-10-13"])
+        for label in ("", "31 fev", "05 xyz"):
+            self.assertIsNone(jobfeeds.pandape_posted_on(label, latest))
+
+    def test_classifies_dho_as_hr_without_matching_substrings(self):
+        for title in ("Coordenador(a) Corporativo de DHO", "Analista de Desenvolvimento Humano e Organizacional"):
+            self.assertEqual(jobfeeds.brazilian_area_for(title), "Recursos Humanos")
+        self.assertEqual(jobfeeds.brazilian_area_for("Técnico DHOP"), "Outras áreas")
 
     def test_classifies_requested_areas(self):
         for title, area in (("Auxiliar de Expedição", "Logística/Operações"),

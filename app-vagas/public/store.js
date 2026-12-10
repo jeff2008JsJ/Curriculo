@@ -9,6 +9,7 @@ const SOURCE_HOSTS = {
   Jobicy: host => host==='jobicy.com',
   Gupy: host => host.endsWith('.gupy.io'),
   SmartRecruiters: host => host==='jobs.smartrecruiters.com',
+  'Pandapé': host => host==='metalfriosolutions.pandape.infojobs.com.br',
 };
 export const JOB_FIELDS = ['id','company','title','url','modalities','status','location','message','fit','notes','skills','publishedOn','deadline','verifiedOn','publicationNote','area','featured','appliedAt','updatedAt','source','sourceUrl'];
 export const safeKey = key => typeof key==='string' && key.length>0 && key.length<=100 && !['__proto__','prototype','constructor'].includes(key);
