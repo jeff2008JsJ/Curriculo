@@ -8,9 +8,15 @@ const STATES = {
   RS:'Rio Grande do Sul', RO:'Rondônia', RR:'Roraima', SC:'Santa Catarina', SP:'São Paulo',
   SE:'Sergipe', TO:'Tocantins',
 };
-const normalizeLocation=value=>value.normalize('NFD').replace(/\p{M}/gu,'').trim().replace(/\s+/g,' ').toLowerCase();
+const normalizeLocation=value=>value.normalize('NFD').replace(/\p{M}/gu,'').replace(/-/g,' ').trim().replace(/\s+/g,' ').toLowerCase();
 const statesByName=new Map(Object.entries(STATES).flatMap(([uf,name])=>[[normalizeLocation(uf),uf],[normalizeLocation(name),uf]]));
 export const REMOTE_LOCATION='remoto';
+
+function cityLabel(city,uf,key) {
+  if(!/^[a-z]+(?:-[a-z]+)+$/.test(city))return city;
+  if(key===normalizeLocation(STATES[uf]))return STATES[uf];
+  return city.split('-').map((word,index)=>index && /^(d[aeo]s?|e)$/.test(word)?word:word[0].toUpperCase()+word.slice(1)).join(' ');
+}
 
 function brazilianLocation(location='') {
   const slash=location.split('·').at(-1).match(/^\s*([^/,]+)\/\s*([a-z]{2})(?:\s*,|\s*$)/i);
@@ -31,8 +37,9 @@ export function catalogLocationOptions(jobs, selectedUF='') {
     if(job.modalities.includes('Remoto'))remote=true;
     if(uf && uf===selectedUF && city){
       const key=normalizeLocation(city);
+      const label=cityLabel(city,uf,key);
       const existing=cities.get(key);
-      if(!existing || (!/\p{M}/u.test(existing.normalize('NFD')) && /\p{M}/u.test(city.normalize('NFD'))))cities.set(key,city);
+      if(!existing || (!/\p{M}/u.test(existing.normalize('NFD')) && /\p{M}/u.test(label.normalize('NFD'))))cities.set(key,label);
     }
   }
   const ufs=[...states].sort().map(value=>({value,label:`${value} — ${STATES[value]}`}));

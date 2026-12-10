@@ -28,6 +28,20 @@ test('state and city options use normalized Brazilian names and include remote s
   assert.deepEqual(filterCatalogJobs(jobs,{uf:'DF'}),[jobs[4]]);
 });
 
+test('Gupy location slugs match state and city filters and produce readable city options',()=>{
+  const sp=jobAt('sao-paulo, sao-paulo, Brasil');
+  const other=jobAt('sao-bernardo-do-campo, sao-paulo, Brasil');
+  const natural=jobAt('São Bernardo do Campo, SP, Brasil');
+  assert.deepEqual(catalogLocationOptions([sp,other],'SP'),{
+    ufs:[{value:'SP',label:'SP — São Paulo'}],
+    cities:[{value:'sao bernardo do campo',label:'Sao Bernardo do Campo'},{value:'sao paulo',label:'São Paulo'}],
+  });
+  const jobs=[sp,other,natural];
+  assert.equal(catalogLocationOptions(jobs,'SP').cities[0].label,'São Bernardo do Campo');
+  assert.deepEqual(filterCatalogJobs(jobs,{uf:'SP',city:'sao paulo'}),[sp]);
+  assert.deepEqual(filterCatalogJobs(jobs,{uf:'SP',city:'sao bernardo do campo'}),[other,natural]);
+});
+
 test('location combines with search, area and modality; remote does not need a city',()=>{
   const sp=jobAt('São Paulo, São Paulo, Brasil');
   const jobs=[sp,jobAt('São Paulo, AL, Brasil'),jobAt('Campinas, SP, Brasil'),
