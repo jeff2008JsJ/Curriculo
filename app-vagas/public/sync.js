@@ -75,10 +75,13 @@ export function mergeStates(left,right) {
   entries.forEach(entry=>{const id=entry.job.id;if(!groups.has(id))groups.set(id,[]);groups.get(id).push(entry);});
   const jobs=[],clocks=Object.create(null);
   for(const group of groups.values()){
-    const {job,fields}=mergeRecords(group);
-    const removal=deleted[job.id];
+    const removal=deleted[group[0].job.id];
     // Deletion wins discovery/stale edits, but a later explicit restore can revive it.
-    if(removal && compare(removal,fields.id)>=0)continue;
+    // Discard the deleted incarnation before merging fields, otherwise a stale
+    // device can resurrect its application/notes into a fresh bookmark.
+    const live=group.filter(entry=>!removal || compare(entry.fields.id,removal)>0);
+    if(!live.length)continue;
+    const {job,fields}=mergeRecords(live);
     jobs.push(job);clocks[job.id]=fields;
   }
   jobs.sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0);

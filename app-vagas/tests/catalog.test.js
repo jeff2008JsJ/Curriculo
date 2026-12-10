@@ -19,6 +19,9 @@ test('late bookmark on a fresh/offline device preserves an earlier cloud applica
   const removed=recordChanges(merged,{...empty,jobs:[]},[],300,'phone');
   const restored=recordChanges(empty,{...empty,jobs:trackVisitorJob([],job)},[],400,'laptop',{bookmark:true});
   assert.equal(mergeStates(removed,restored).jobs.length,1);
+  for(const merged of [mergeStates(mergeStates(removed,restored),phone),mergeStates(phone,mergeStates(restored,removed))]){
+    assert.equal(merged.jobs[0].status,'Nova');assert.equal(merged.jobs[0].appliedAt,'');assert.equal(merged.jobs[0].notes,'');
+  }
 });
 
 test('guest and each member use separate keys and never read or overwrite the owner history',()=>{
