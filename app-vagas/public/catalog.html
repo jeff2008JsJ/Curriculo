@@ -20,7 +20,15 @@
     <div class="privacy-note"><strong>Seu acompanhamento é só seu.</strong> Entre com sua conta para sincronizar vagas, guardar seu currículo privado e adaptá-lo com IA. Sem conta, as vagas ficam apenas neste navegador. O painel privado de Jefferson é separado.<p id="member-sync-state" role="status" aria-live="polite">Você está navegando sem conta.</p><button id="sync-member" class="text-button" type="button" hidden>Sincronizar minhas vagas</button> <button id="open-member-resume" class="button secondary" type="button" hidden>Meu currículo</button></div>
     <section class="discovery"><div><h2>Vagas presenciais, híbridas e remotas</h2><p>Gupy e SmartRecruiters para vagas no Brasil; Remotive e Jobicy para vagas remotas que incluem o Brasil. Confira elegibilidade, idioma e disponibilidade no anúncio. Não cobre todos os sites.</p></div><button id="refresh-catalog" class="button secondary" type="button">Atualizar vagas</button><p id="catalog-state" role="status" aria-live="polite">Consultando fontes públicas…</p></section>
     <section aria-labelledby="list-heading"><div class="list-top"><div><p class="eyebrow" id="list-eyebrow">UM MUNDO DE POSSIBILIDADES</p><h2 id="list-heading">Explore oportunidades</h2></div><button id="export-saved" class="button secondary" type="button" hidden>Baixar meu backup</button></div>
-      <div class="filters"><label class="search">Buscar<input id="search" type="search" placeholder="Cargo, empresa ou habilidade…"></label><label>Área<select id="area-filter"><option value="Todas">Todas as áreas</option></select></label><label id="status-field" hidden>Status<select id="status-filter"><option value="Todos">Todos os status</option><option>Nova</option><option>Aplicada</option><option>Entrevista</option><option>Recusada</option></select></label><label>Ordenar<select id="sort"><option value="recent">Mais recentes</option><option value="company">Empresa A–Z</option></select></label></div>
+      <div class="filters">
+        <label class="search">Buscar<input id="search" type="search" placeholder="Cargo, empresa ou habilidade…"></label>
+        <label class="area-field">Área<select id="area-filter"><option value="Todas">Todas as áreas</option></select></label>
+        <label class="modality-field">Modalidade<select id="modality-filter"><option value="Todas">Todas</option></select></label>
+        <label>Estado (UF)<select id="uf-filter"><option value="">Todos os estados</option></select></label>
+        <label>Cidade<select id="city-filter" disabled><option value="">Selecione um estado</option></select></label>
+        <label id="status-field" hidden>Status<select id="status-filter"><option value="Todos">Todos os status</option><option>Nova</option><option>Aplicada</option><option>Entrevista</option><option>Recusada</option></select></label>
+        <label>Ordenar<select id="sort"><option value="recent">Mais recentes</option><option value="company">Empresa A–Z</option></select></label>
+      </div>
       <div class="result-line"><p id="result-count" role="status"></p><button id="clear-filters" class="text-button" type="button" hidden>Limpar filtros</button></div>
       <p id="storage-warning" class="warning" role="alert" hidden></p>
       <div id="catalog-list" class="job-grid"></div>
