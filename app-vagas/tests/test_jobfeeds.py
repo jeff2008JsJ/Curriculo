@@ -4,6 +4,7 @@ import json
 import os
 import threading
 import unittest
+from datetime import date, datetime
 from http.client import HTTPConnection
 from http.server import ThreadingHTTPServer
 from unittest.mock import patch
@@ -261,6 +262,7 @@ class BrazilianCatalogTest(unittest.TestCase):
             return f'''<a class="card card-vacancy" href="/Detail/{job_id}">
               <h3>{title}</h3><div><i class="icon icon-location-pin-1"></i></div>
               S&#xE3;o Paulo - SP <div><i class="icon icon-building-house"></i></div>H&#xED;brido
+              <div class="vacancy-date font-sm">07 dez</div>
             </a>'''
 
         html = '<div id="VacancyList">' + card(123, "Analista de Estoque") + card(124, "Banco de Talentos") + "</div>"
@@ -272,7 +274,9 @@ class BrazilianCatalogTest(unittest.TestCase):
                 return io.BytesIO(html.encode())
             return io.BytesIO(b'{"jobs":[]}')
 
-        with patch("jobfeeds.CATALOG_SOURCES", sources), patch("jobfeeds.urlopen", side_effect=upstream) as fetch:
+        with (patch("jobfeeds.CATALOG_SOURCES", sources), patch("jobfeeds.urlopen", side_effect=upstream) as fetch,
+              patch("jobfeeds.datetime", wraps=datetime) as clock):
+            clock.now.return_value = datetime(2026, 12, 10)
             self.assertEqual(jobfeeds.discover_jobs()["jobs"], [])
             self.assertEqual(fetch.call_count, 2)
             jobs = jobfeeds.discover_jobs(catalog=True)["jobs"]
@@ -281,6 +285,17 @@ class BrazilianCatalogTest(unittest.TestCase):
         self.assertEqual(jobs[0]["location"], "São Paulo, SP, Brasil")
         self.assertEqual(jobs[0]["modalities"], ["Híbrido"])
         self.assertEqual(jobs[0]["url"], f"{jobfeeds.PANDAPE_BOARD}/Detail/123")
+        self.assertEqual(jobs[0]["publishedOn"], "2026-12-07")
+
+    def test_pandape_day_and_month_dates_follow_the_board_across_years(self):
+        latest = date(2027, 1, 8)
+        parsed = []
+        for label in ("5 jan", "30 dez", "30 jan", "13 out"):
+            latest = jobfeeds.pandape_posted_on(label, latest)
+            parsed.append(latest.isoformat())
+        self.assertEqual(parsed, ["2027-01-05", "2026-12-30", "2026-01-30", "2025-10-13"])
+        for label in ("", "31 fev", "05 xyz"):
+            self.assertIsNone(jobfeeds.pandape_posted_on(label, latest))
 
     def test_classifies_requested_areas(self):
         for title, area in (("Auxiliar de Expedição", "Logística/Operações"),

@@ -1,6 +1,6 @@
 """Bounded, read-only discovery from public job feeds and career pages."""
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from html import unescape
 from itertools import zip_longest
 import json
@@ -10,6 +10,7 @@ import time
 import unicodedata
 from urllib.parse import urlencode, urlsplit
 from urllib.request import Request, urlopen
+from zoneinfo import ZoneInfo
 
 SOURCES = {
     "Remotive": "https://remotive.com/api/remote-jobs?limit=250",
@@ -22,6 +23,7 @@ GUPY_ENDPOINT = "https://portal.gupy.io/api/job-search/jobs?"
 SP_STATE = {"state": "São Paulo"}
 PANDAPE_SOURCE = "Pandapé · Metalfrio"
 PANDAPE_BOARD = "https://metalfriosolutions.pandape.infojobs.com.br"
+PANDAPE_MONTHS = {name: i for i, name in enumerate("jan fev mar abr mai jun jul ago set out nov dez".split(), 1)}
 CATALOG_SOURCES = {
     **{
         f"Gupy · {term}": GUPY_ENDPOINT + urlencode({"jobName": term, "limit": 90})
@@ -254,6 +256,18 @@ def normalize_job(source, raw, *, catalog=False):
                     + (" Catálogo geral, sem seleção por perfil." if catalog else ""))
 
 
+def pandape_posted_on(label, latest):
+    match = re.fullmatch(r"(\d{1,2}) ([a-z]{3})", normalized(label))
+    if not match or match[2] not in PANDAPE_MONTHS:
+        return None
+    month, day = PANDAPE_MONTHS[match[2]], int(match[1])
+    year = latest.year - ((month, day) > (latest.month, latest.day))
+    try:
+        return date(year, month, day)
+    except ValueError:
+        return None
+
+
 def pandape_jobs(raw):
     page = raw.decode("utf-8")
     if 'id="VacancyList"' not in page:
@@ -267,8 +281,13 @@ def pandape_jobs(raw):
         return text(match[1]) if match else ""
 
     jobs = []
+    latest = datetime.now(ZoneInfo("America/Sao_Paulo")).date()
     for match in cards:
         job_id, card = match.groups()
+        # The board shows only day/month, in newest-first order.
+        published = pandape_posted_on(field(r'<div\b[^>]*\bclass="[^"]*\bvacancy-date\b[^"]*"[^>]*>(.*?)</div>', card), latest)
+        if published:
+            latest = published
         title = field(r"<h3\b[^>]*>(.*?)</h3>", card)
         if not title or re.search(r"banco de talentos?|talent pool", normalized(title)):
             continue
@@ -280,7 +299,8 @@ def pandape_jobs(raw):
         if not place or place[2].lower() not in BRAZILIAN_STATES or not modality:
             continue
         jobs.append(feed_job("Pandapé", job_id, "Metalfrio Solutions", title, f"{PANDAPE_BOARD}/Detail/{job_id}",
-                             f"{place[1]}, {place[2]}, Brasil", modality, brazilian_area_for(title), "", "",
+                             f"{place[1]}, {place[2]}, Brasil", modality, brazilian_area_for(title),
+                             published.isoformat() if published else "", "",
                              "Vaga no quadro oficial da Metalfrio. Confira a disponibilidade no anúncio original."))
         if len(jobs) >= 20:
             break
