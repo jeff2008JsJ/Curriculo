@@ -216,7 +216,9 @@ class BrazilianCatalogTest(unittest.TestCase):
                             ("Consultor Comercial", "Vendas e Comercial"),
                             ("Assistente de RH", "Recursos Humanos"),
                             ("Agente de Atendimento", "Atendimento e Suporte"),
-                            ("Analista de Dados", "Dados e BI"), ("Analista de TI", "Desenvolvimento")):
+                            ("Analista de Dados", "Dados e BI"), ("Analista de TI", "Desenvolvimento"),
+                            ("Analista de Dados de TI", "Dados e BI"),
+                            ("Operações Financeiras", "Finanças e Administração")):
             self.assertEqual(jobfeeds.normalize_brazilian_job(GUPY_SOURCE, {**GUPY_ROW, "name": title})["area"], area)
 
 
