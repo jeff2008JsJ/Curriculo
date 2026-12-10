@@ -66,6 +66,18 @@ test('same-company catalog roles in different cities remain visible without repe
   assert.deepEqual(jobs.map(job=>job.location),rows.map(job=>job.location));
 });
 
+test('catalog filters can reach jobs past the saved-list limit',()=>{
+  const rows=Array.from({length:2001},(_,i)=>jobAt(i===2000?'Santo André, SP, Brasil':'Campinas, SP, Brasil',{
+    id:`feed-gupy-${i}`,title:`Operador de Loja ${i}`,url:`https://empresa.gupy.io/jobs/${i}`,source:'Gupy',
+  }));
+  const catalog=mergeFeedJobs([],rows,[],{catalog:true});
+  assert.equal(catalog.jobs.length,2001);
+  assert.deepEqual(filterCatalogJobs(catalog.jobs,{uf:'SP',city:'santo andre'}).map(job=>job.id),['feed-gupy-2000']);
+  const personal=mergeFeedJobs([],rows);
+  assert.equal(personal.jobs.length,2000);
+  assert.equal(personal.limited,true);
+});
+
 test('Brazilian feed listings survive catalog import and visitor storage with their source and original link',()=>{
   const disk=storage();
   const rows=[

@@ -13,10 +13,10 @@ export function feedKeys(job, byLocation=false) {
   return [job.id,`url:${url.href}`,byLocation?`${role}|${normalize(job.location)}`:role];
 }
 
-function mergeDiscoveredJobs(current, incoming, dismissedFeedKeys, prepare, byLocation=false) {
+function mergeDiscoveredJobs(current, incoming, dismissedFeedKeys, prepare, catalog=false) {
   // Never update or remove existing records, even if the provider changes them.
   const blocked=new Set(dismissedFeedKeys);
-  const known=new Set(current.flatMap(job=>feedKeys(job,byLocation)));
+  const known=new Set(current.flatMap(job=>feedKeys(job,catalog)));
   const added=[];
   let limited=false;
   for(const raw of incoming) {
@@ -24,9 +24,9 @@ function mergeDiscoveredJobs(current, incoming, dismissedFeedKeys, prepare, byLo
       const job=prepare(raw);
       if(!job)continue;
       if(normalize(`${job.company} ${job.title} ${job.url}`).includes('metalfrio'))continue;
-      const keys=feedKeys(job,byLocation);
+      const keys=feedKeys(job,catalog);
       if(keys.some(key=>blocked.has(key) || known.has(key)))continue;
-      if(current.length+added.length>=2000){limited=true;break;}
+      if(!catalog && current.length+added.length>=2000){limited=true;break;}
       keys.forEach(key=>known.add(key));added.push(job);
     }catch{/* A malformed upstream row must not touch valid saved records. */}
   }

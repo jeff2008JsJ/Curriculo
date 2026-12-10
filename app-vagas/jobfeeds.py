@@ -2,6 +2,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from html import unescape
+from itertools import zip_longest
 import json
 import re
 import threading
@@ -52,6 +53,8 @@ CACHE_SECONDS = 6 * 60 * 60  # Remotive recommends at most four requests/day.
 MAX_BYTES = 5_000_000
 CATALOG_WORKERS = 16
 CATALOG_SOURCE_TIMEOUT = 6
+CATALOG_MAX_JOBS = 5_000
+CATALOG_MAX_RESPONSE_BYTES = 4_000_000
 _cache = {}
 _locks = {source: threading.Lock() for source in (*SOURCES, *CATALOG_SOURCES)}
 
@@ -293,17 +296,37 @@ def source_result(source):
         return result
 
 
+def fill_catalog_jobs(payload, results):
+    # Match the HTTP JSON encoding and allow two bytes for each list separator.
+    size = len(json.dumps(payload, ensure_ascii=False).encode("utf-8"))
+    seen = set()
+    for batch in zip_longest(*(result["jobs"] for result in results)):
+        for row in batch:
+            if row is None or row["id"] in seen:
+                continue
+            job = {k: v for k, v in row.items() if k != "_profileEligible"}
+            job_size = len(json.dumps(job, ensure_ascii=False).encode("utf-8")) + 2
+            if size + job_size > CATALOG_MAX_RESPONSE_BYTES:
+                continue
+            payload["jobs"].append(job)
+            seen.add(job["id"])
+            size += job_size
+            if len(seen) >= CATALOG_MAX_JOBS:
+                return
+
+
 def discover_jobs(*, catalog=False):
     sources = (*SOURCES, *CATALOG_SOURCES) if catalog else tuple(SOURCES)
     with ThreadPoolExecutor(max_workers=min(len(sources), CATALOG_WORKERS)) as pool:
         results = list(pool.map(source_result, sources))
-    jobs = [{k: v for k, v in job.items() if k != "_profileEligible"}
-            for result in results for job in result["jobs"]
-            if catalog or job.get("_profileEligible", True)]
-    if catalog:
-        jobs = list({job["id"]: job for job in jobs}.values())
-    return {
-        "jobs": jobs, "sources": [{k: v for k, v in result.items() if k != "jobs"} for result in results],
+    payload = {
+        "jobs": [], "sources": [{k: v for k, v in result.items() if k != "jobs"} for result in results],
         "checkedAt": min((r["checkedAt"] for r in results if r["ok"]), default=datetime.now(timezone.utc).isoformat()),
         "refreshAfterSeconds": CACHE_SECONDS,
     }
+    if catalog:
+        fill_catalog_jobs(payload, results)
+    else:
+        payload["jobs"] = [{k: v for k, v in job.items() if k != "_profileEligible"}
+                           for result in results for job in result["jobs"] if job.get("_profileEligible", True)]
+    return payload

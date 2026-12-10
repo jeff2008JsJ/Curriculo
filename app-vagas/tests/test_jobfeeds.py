@@ -188,6 +188,25 @@ class BrazilianCatalogTest(unittest.TestCase):
         self.assertEqual(jobs[-1]["id"], "feed-gupy-100")
         self.assertEqual(fetch.call_args.kwargs["timeout"], jobfeeds.CATALOG_SOURCE_TIMEOUT)
 
+    def test_catalog_count_and_byte_caps_keep_rows_from_trailing_sources(self):
+        def result(source):
+            return {"name": source, "ok": True, "checkedAt": "2026-12-10T12:00:00Z", "jobs": [
+                {"id": f"{source}-{i}", "location": "São Paulo", "_profileEligible": True} for i in range(3)
+            ]}
+
+        def size(payload):
+            return len(json.dumps(payload, ensure_ascii=False).encode("utf-8"))
+
+        with patch("jobfeeds.CATALOG_SOURCES", {SMART_SOURCE: ""}), patch("jobfeeds.source_result", side_effect=result):
+            with patch("jobfeeds.CATALOG_MAX_JOBS", 3):
+                by_count = jobfeeds.discover_jobs(catalog=True)
+            byte_cap = size(by_count) + 2
+            with patch("jobfeeds.CATALOG_MAX_RESPONSE_BYTES", byte_cap):
+                by_size = jobfeeds.discover_jobs(catalog=True)
+        self.assertEqual([job["id"] for job in by_count["jobs"]], ["Remotive-0", "Jobicy-0", f"{SMART_SOURCE}-0"])
+        self.assertEqual(by_size["jobs"], by_count["jobs"])
+        self.assertLessEqual(size(by_size), byte_cap)
+
     def test_public_only_partial_outage_and_duplicate_search_results(self):
         sources = (GUPY_SOURCE, "Gupy · operações", SMART_SOURCE, "SmartRecruiters · BoschGroup")
         payloads = {
