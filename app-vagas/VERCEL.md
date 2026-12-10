@@ -40,11 +40,11 @@ O documento fixo é `proximo-passo/state-v1.json`, privado, com no máximo 3 MB.
 ## Como funciona
 
 - `api/index.py` exporta a mesma classe `Handler` usada por `app-vagas/server.py`, no formato `BaseHTTPRequestHandler` suportado pela Vercel. Não há Flask/FastAPI nem servidor persistente adicional.
-- `vercel.json` encaminha **todas** as rotas ao handler antes de servir arquivos: HTML, ícones, manifest, PDFs e API passam pela mesma senha. Só os caminhos explicitamente permitidos em `server.py` são servidos; fonte Python, arquivos de configuração e HTML original do currículo não viram páginas públicas do painel.
+- `vercel.json` encaminha **todas** as rotas ao handler antes de servir arquivos. Só os caminhos explicitamente permitidos em `server.py` são servidos; os documentos/configurações internos nunca são públicos. As rotas pessoais exigem senha, e as rotas de currículo do visitante exigem sua sessão.
 - O pacote inclui o `index.html` e `curriculo.pdf` originais, além dos arquivos do app, sem copiá-los ou alterar os fatos do currículo. `requirements.txt` da raiz declara as dependências diretamente para o build Vercel; o arquivo em `app-vagas/` o reutiliza na instalação local. `.python-version` seleciona Python 3.12.
-- A senha usa HTTP Basic sobre o **HTTPS da Vercel**. O entrypoint exige `APP_PASSWORD` mesmo se as variáveis de sistema da Vercel estiverem ocultas: sem essa configuração, recusa servir o app; sem senha válida, recusa página e API antes de chamar o Gemini. Não configure essa senha num servidor HTTP exposto sem HTTPS.
+- A senha usa HTTP Basic sobre o **HTTPS da Vercel**. O entrypoint exige `APP_PASSWORD` nas rotas pessoais mesmo se as variáveis de sistema da Vercel estiverem ocultas: sem essa configuração ou uma senha válida, recusa a página e as APIs pessoais antes de chamar o Gemini. Não configure essa senha num servidor HTTP exposto sem HTTPS.
 - `GEMINI_API_KEY` fica apenas no ambiente da função. A função tem duração máxima configurada de 60 segundos, acima do timeout de 35 segundos do provider. A resposta ainda exige revisão manual.
-- O limite de 30 tentativas/hora e os dois slots de IA existentes são **por instância/processo**; em serverless não são um limite global de conta nem garantia de gasto. A senha restringe quem pode chamar a IA; acompanhe a quota da chave no Google e os limites do Hobby na Vercel.
+- Visitantes autenticados têm cinco tentativas de adaptação por conta e por dia (horário de Brasília), reservadas no Blob privado antes de chamar o Gemini, inclusive quando o provedor falha. O painel privado não tem limite de tentativas. Os slots de concorrência são **por instância/processo**; acompanhe a quota da chave no Google e os limites do Hobby na Vercel.
 - O preview da Devin continua usando o mesmo comando e o proxy autenticado existentes. `APP_PASSWORD` não é necessário nele nem na execução local em loopback.
 
 ## Fontes e validação

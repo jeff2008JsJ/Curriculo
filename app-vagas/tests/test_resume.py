@@ -27,9 +27,6 @@ class ResumeTest(unittest.TestCase):
     def setUpClass(cls):
         cls.profile = resume.load_profile()
 
-    def setUp(self):
-        resume.AI_REQUESTS.clear()
-
     def test_original_is_single_source_and_history_remains(self):
         result = resume.base_result(self.profile, JOB)
         self.assertIn(self.profile["name"], result["text"])
@@ -90,11 +87,14 @@ class ResumeTest(unittest.TestCase):
         job = resume.validate_job({"job": {**JOB, "notes": "private note", "message": "cover message"}})
         self.assertEqual(job, JOB)
 
-    def test_global_rate_limit_and_busy_slot_fill_without_provider(self):
-        resume.AI_REQUESTS.extend([resume.time.monotonic()] * 30)
+    def test_owner_has_no_attempt_cap(self):
+        with patch.dict(os.environ, {"GEMINI_API_KEY": "unit-test-key"}), patch("resume.urllib.request.urlopen", side_effect=lambda *args, **kwargs: provider_response()) as provider:
+            for _ in range(31):
+                self.assertEqual(resume.generate_resume(self.profile, JOB)["mode"], "ai")
+        self.assertEqual(provider.call_count, 31)
+
+    def test_busy_slot_fills_without_provider(self):
         with patch.dict(os.environ, {"GEMINI_API_KEY": "unit-test-key"}), patch("resume.urllib.request.urlopen") as provider:
-            self.assertEqual(resume.generate_resume(self.profile, JOB)["reason"], "limit")
-            resume.AI_REQUESTS.clear()
             with patch("resume.AI_SLOTS.acquire", return_value=False):
                 self.assertEqual(resume.generate_resume(self.profile, JOB)["reason"], "busy")
         provider.assert_not_called()

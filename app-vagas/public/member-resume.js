@@ -1,0 +1,97 @@
+import {accountRequest} from './account-form.js';
+
+const endpoint='/api/member/resume';
+const maxPdf=2*1024*1024;
+
+function encodePdf(file) {
+  if(file.size>maxPdf)throw new Error('Selecione um PDF de até 2 MB.');
+  return new Promise((resolve,reject)=>{
+    const reader=new FileReader();
+    reader.onload=()=>resolve(reader.result.split(',')[1]);
+    reader.onerror=()=>reject(new Error('Não foi possível ler o arquivo selecionado.'));
+    reader.readAsDataURL(file);
+  });
+}
+
+export function createMemberResume(root) {
+  const find=selector=>root.querySelector(selector);
+  const form=find('form'), fields=form.elements, save=find('[type=submit]');
+  const close=find('#close-member-resume'), adapt=find('#adapt-member-resume');
+  const quota=find('#member-resume-quota'), status=find('#member-resume-status');
+  const description=find('#member-resume-description'), result=find('#member-resume-result');
+  const output=result.querySelector('textarea');
+  let username=null, job=null, saved=null, remaining=null, limit=null, busy=false, version=0;
+  const request=(path,body,owner)=>accountRequest(path,body,{account:owner,timeout:65000});
+  const dirty=()=>Boolean(fields.pdf.files.length)||fields.text.value.trim()!==saved?.text;
+  function render(){
+    const locked=busy||!saved;
+    close.disabled=busy;fields.text.disabled=locked;fields.pdf.disabled=locked;
+    save.disabled=locked||!dirty();
+    description.disabled=busy;
+    adapt.disabled=locked||!saved.text||dirty()||remaining===0;
+    quota.textContent=remaining===null?'':`${remaining} de ${limit} adaptações restantes hoje (horário de Brasília).`;
+  }
+  function reset(){
+    version++;busy=false;saved=null;remaining=null;limit=null;job=null;
+    form.reset();description.value='';output.value='';result.hidden=true;status.textContent='';
+    render();
+  }
+  async function run(message,action,onSuccess){
+    const current=version, owner=username;
+    busy=true;status.textContent=message;render();
+    try{
+      const response=await action(owner,()=>current===version);
+      if(current===version)onSuccess(response);
+    }catch(error){
+      if(current!==version)return;
+      if(error.status===429)remaining=0;
+      else if(Number.isInteger(error.remaining))remaining=error.remaining;
+      status.textContent=error.message;
+    }finally{
+      if(current===version){busy=false;render();}
+    }
+  }
+  close.addEventListener('click',()=>root.close());
+  root.addEventListener('cancel',event=>{if(busy)event.preventDefault();});
+  form.addEventListener('input',render);
+  form.addEventListener('submit',event=>{
+    event.preventDefault();
+    if(save.disabled)return;
+    const file=fields.pdf.files[0], text=fields.text.value, {revision}=saved;
+    run('Salvando seu currículo…',async(owner,current)=>{
+      const data=file?{pdf:await encodePdf(file)}:{text};
+      if(current())return request(endpoint,{...data,revision},owner);
+    },response=>{
+      saved=response;fields.pdf.value='';fields.text.value=saved.text;output.value='';result.hidden=true;
+      status.textContent=saved.source==='pdf'?'PDF salvo na sua conta.':'Texto salvo na sua conta.';
+    });
+  });
+  adapt.addEventListener('click',()=>{
+    if(adapt.disabled||!job)return;
+    const {title,company,area}=job;
+    const details=description.value;
+    output.value='';result.hidden=true;
+    run('Adaptando seu currículo com IA…',owner=>request(endpoint+'/adapt',{job:{title,company,area,description:details}},owner),response=>{
+      remaining=response.remaining;output.value=response.text;result.hidden=false;
+      status.textContent='Adaptação pronta. Seu currículo original não foi alterado.';
+    });
+  });
+  return {
+    setAccount(account){
+      if(root.open)root.close();
+      username=account?.username??null;
+      reset();
+    },
+    open(target=null){
+      if(!username||root.open)return;
+      reset();job=target;
+      find('#member-resume-job').hidden=!job;
+      find('#member-resume-target').textContent=job?`Adaptar para ${job.title} · ${job.company}`:'';
+      root.showModal();
+      run('Carregando seu currículo…',owner=>request(endpoint,undefined,owner),response=>{
+        saved=response;remaining=response.remaining;limit=response.limit;fields.text.value=saved.text;
+        status.textContent=saved.source===null?'Salve seu currículo para começar.':saved.source==='pdf'?'Seu PDF está salvo.':'Seu texto está salvo.';
+      });
+    },
+  };
+}

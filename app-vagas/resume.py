@@ -4,10 +4,8 @@ import json
 import os
 import socket
 import threading
-import time
 import urllib.error
 import urllib.request
-from collections import deque
 from html import escape
 from html.parser import HTMLParser
 from pathlib import Path
@@ -16,8 +14,6 @@ SOURCE = Path(__file__).resolve().parent.parent / "index.html"
 MODEL = "gemini-3.5-flash-lite"
 MAX_BODY = 100_000
 AI_SLOTS = threading.BoundedSemaphore(2)
-AI_REQUESTS = deque()
-AI_LOCK = threading.Lock()
 
 
 class Node:
@@ -128,17 +124,31 @@ def base_result(profile, job, reason="base"):
     return {"mode": "base" if reason == "base" else "fallback", "reason": reason, "text": render_resume(profile, job, suggestion), "notes": []}
 
 
+def gemini_json(key, instruction, context, schema):
+    body = {
+        "systemInstruction": {"parts": [{"text": instruction}]},
+        "contents": [{"role": "user", "parts": [{"text": json.dumps(context, ensure_ascii=False)}]}],
+        "generationConfig": {
+            "temperature": 0.2, "maxOutputTokens": 2500,
+            "responseMimeType": "application/json", "responseSchema": schema,
+        },
+    }
+    request = urllib.request.Request(f"https://generativelanguage.googleapis.com/v1beta/models/{MODEL}:generateContent", data=json.dumps(body).encode(), headers={"Content-Type": "application/json", "x-goog-api-key": key}, method="POST")
+    with urllib.request.urlopen(request, timeout=35) as response:
+        raw = response.read(200_001)
+    if len(raw) > 200_000:
+        raise ValueError("Resposta excede o limite.")
+    candidate = json.loads(raw)["candidates"][0]
+    if candidate.get("finishReason") != "STOP":
+        raise ValueError("Resposta incompleta.")
+    generated = "".join(part.get("text", "") for part in candidate["content"]["parts"] if not part.get("thought"))
+    return json.loads(generated)
+
+
 def generate_resume(profile, job):
     key = os.environ.get("GEMINI_API_KEY", "")
     if not key:
         return base_result(profile, job, "unavailable")
-    with AI_LOCK:
-        now = time.monotonic()
-        while AI_REQUESTS and now - AI_REQUESTS[0] > 3600:
-            AI_REQUESTS.popleft()
-        if len(AI_REQUESTS) >= 30:
-            return base_result(profile, job, "limit")
-        AI_REQUESTS.append(now)
     if not AI_SLOTS.acquire(blocking=False):
         return base_result(profile, job, "busy")
     try:
@@ -160,25 +170,7 @@ def generate_resume(profile, job):
             "sem comprovação no currículo, nunca alegue atender um requisito sem evidência. "
             "Não inclua dados de contato nem repita informações pessoais. Responda somente no JSON solicitado."
         )
-        body = {
-            "systemInstruction": {"parts": [{"text": instruction}]},
-            "contents": [{"role": "user", "parts": [{"text": json.dumps(context, ensure_ascii=False)}]}],
-            "generationConfig": {
-                "temperature": 0.2, "maxOutputTokens": 2500,
-                "responseMimeType": "application/json", "responseSchema": schema,
-            },
-        }
-        request = urllib.request.Request(f"https://generativelanguage.googleapis.com/v1beta/models/{MODEL}:generateContent", data=json.dumps(body).encode(), headers={"Content-Type": "application/json", "x-goog-api-key": key}, method="POST")
-        with urllib.request.urlopen(request, timeout=35) as response:
-            raw = response.read(200_001)
-        if len(raw) > 200_000:
-            raise ValueError("Resposta excede o limite.")
-        response = json.loads(raw)
-        candidate = response["candidates"][0]
-        if candidate.get("finishReason") != "STOP":
-            raise ValueError("Resposta incompleta.")
-        generated = "".join(part.get("text", "") for part in candidate["content"]["parts"] if not part.get("thought"))
-        suggestion = validate_suggestion(json.loads(generated), profile)
+        suggestion = validate_suggestion(gemini_json(key, instruction, context, schema), profile)
         return {"mode": "ai", "model": MODEL, "text": render_resume(profile, job, suggestion), "notes": suggestion["notes"]}
     except (urllib.error.URLError, TimeoutError, socket.timeout, ValueError, KeyError, IndexError, TypeError):
         # Never return upstream messages, request headers or credentials to the client/logs.
