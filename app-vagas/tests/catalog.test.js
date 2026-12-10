@@ -110,7 +110,7 @@ test('catalog imports time of publication without changing personal records or d
 
 test('portal shortcuts carry compatible search, city, modality and date parameters',()=>{
   const links=externalJobSearchLinks({query:'Logística & Estoque',uf:'SP',cityLabel:'São Paulo',modality:'Híbrido',period:'week'});
-  assert.equal(links.catho,'https://www.catho.com.br/vagas/logistica-estoque-hibrido/sao-paulo/');
+  assert.equal(links.catho,'https://www.catho.com.br/vagas/logistica-estoque-hibrido/sao-paulo-sp/');
   const infoJobs=new URL(links.infojobs);
   assert.equal(infoJobs.pathname,'/vagas-de-emprego-logistica+estoque-em-sao-paulo,-sp.aspx');
   assert.deepEqual(Object.fromEntries(infoJobs.searchParams),{idw:'3',Antiguedad:'3'});
@@ -123,6 +123,13 @@ test('portal shortcuts carry compatible search, city, modality and date paramete
   assert.deepEqual(Object.fromEntries(new URL(remote.indeed).searchParams),{sc:'0kf:attr(DSQF7);'});
   assert.equal(new URL(externalJobSearchLinks({period:'month'}).infojobs).searchParams.get('Antiguedad'),'5');
   assert.equal(new URL(externalJobSearchLinks({period:'day'}).indeed).searchParams.get('fromage'),'1');
+});
+
+test('Catho shortcuts distinguish cities with the same name in different states',()=>{
+  const catho=(uf,cityLabel)=>externalJobSearchLinks({query:'engenheiro',uf,cityLabel}).catho;
+  assert.equal(catho('PI','Bom Jesus'),'https://www.catho.com.br/vagas/engenheiro/bom-jesus-pi/');
+  assert.equal(catho('RS','Bom Jesus'),'https://www.catho.com.br/vagas/engenheiro/bom-jesus-rs/');
+  assert.equal(catho('RS',''),'https://www.catho.com.br/vagas/engenheiro/rs/');
 });
 
 test('catalog filters can reach jobs past the saved-list limit',()=>{

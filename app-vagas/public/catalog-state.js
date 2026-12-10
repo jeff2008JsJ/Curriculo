@@ -80,7 +80,7 @@ export function externalJobSearchLinks({query='',area='Todas',modality='Todas',u
   const mode=uf===REMOTE_LOCATION?'Remoto':modality;
   const modeKeyword={Remoto:'home office',Híbrido:'híbrido',Presencial:'presencial'}[mode]||'';
   const cathoTerms=slug(keywords(terms,modeKeyword));
-  const cathoPlace=slug(cityLabel || (state?uf:''));
+  const cathoPlace=slug(keywords(cityLabel,state?uf:''));
   const cathoPath=[cathoTerms,cathoPlace].filter(Boolean).join('/');
 
   const infoJobsTerms=slug(terms).replace(/-/g,'+');
