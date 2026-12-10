@@ -161,7 +161,7 @@ PCD_ACRONYM = r"\bpcds?\b"
 PCD_PEOPLE = r"\bpessoas? com deficiencia\b"
 PCD_AUDIENCE = rf"(?:{PCD_ACRONYM}|{PCD_PEOPLE})"
 PCD_TITLE_EXCLUSION = re.compile(r"\b(?:exceto|nao (?:destinad[ao]s?|abert[ao]s?|indicad[ao]s?) (?:a|para))\s+" + PCD_AUDIENCE)
-PCD_TITLE_SEPARATOR = re.compile(r"[-–—|:/,();]")
+PCD_TITLE_SEPARATOR = re.compile(r"[-–—|:,();]|(?<=\s)/|/(?=\s)")
 PCD_SERVICE = re.compile(
     r"\b(?:cuidador(?:a|es|as)?|atendimentos?|acompanhantes?|professor(?:a|es|as)?)\b.*"
     r"\b(?:a|de|para)\s+" + PCD_PEOPLE

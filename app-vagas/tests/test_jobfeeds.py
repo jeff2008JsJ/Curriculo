@@ -341,6 +341,7 @@ class BrazilianCatalogTest(unittest.TestCase):
         for marker in ("Exclusivo", "Exclusiva", "Afirmativa", "Reservada"):
             with self.subTest(marker=marker):
                 self.assertTrue(jobfeeds.pcd_listing(f"Professor de Matemática {marker} para Pessoas com Deficiência"))
+        self.assertFalse(jobfeeds.pcd_listing("Cuidador de idosos e/ou de pessoas com deficiência"))
 
     def test_pcd_negation_applies_only_to_nearby_eligibility(self):
         for description in (
