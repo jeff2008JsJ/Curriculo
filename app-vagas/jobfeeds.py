@@ -129,7 +129,8 @@ def brazilian_area_for(title, function=""):
         (r"\b(financ\w*|cobranca|faturamento|tesouraria|contas a (pagar|receber)|controladoria|fiscal)\b", "Finanças e Administração"),
         (r"\b(tecnologia da informacao|ti|infraestrutura de ti|devops|sistemas|ciberseguranca)\b", "Desenvolvimento"),
         (r"\b(logistic[ao]s?|operacoes|operacional|supply chain|estoque|estoquista|almoxarif\w*|armaz\w*|expedicao|fretes?|transportes?)\b", "Logística/Operações"),
-        (r"\b(rh|departamento pessoal|gente e gestao|recrutamento)\b", "Recursos Humanos"),
+        (r"\b(rh|dho|desenvolvimento humano e organizacional|departamento pessoal|gente e gestao|recrutamento)\b",
+         "Recursos Humanos"),
     ):
         if re.search(pattern, value):
             return area

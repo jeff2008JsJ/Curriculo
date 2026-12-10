@@ -297,6 +297,11 @@ class BrazilianCatalogTest(unittest.TestCase):
         for label in ("", "31 fev", "05 xyz"):
             self.assertIsNone(jobfeeds.pandape_posted_on(label, latest))
 
+    def test_classifies_dho_as_hr_without_matching_substrings(self):
+        for title in ("Coordenador(a) Corporativo de DHO", "Analista de Desenvolvimento Humano e Organizacional"):
+            self.assertEqual(jobfeeds.brazilian_area_for(title), "Recursos Humanos")
+        self.assertEqual(jobfeeds.brazilian_area_for("Técnico DHOP"), "Outras áreas")
+
     def test_classifies_requested_areas(self):
         for title, area in (("Auxiliar de Expedição", "Logística/Operações"),
                             ("Assistente Administrativo", "Finanças e Administração"),
