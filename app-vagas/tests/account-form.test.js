@@ -61,3 +61,16 @@ test('resume requests bind to the account and preserve a failed attempt’s rema
   await assert.rejects(accountRequest('/api/member/resume/adapt', {job:{}}, {fetcher, account:'ana_silva'}),
     error => error.status === 502 && error.remaining === 4);
 });
+
+test('saved resume PDF requests return binary content and keep JSON error messages', async () => {
+  const pdf = new Blob(['%PDF-test'], {type:'application/pdf'});
+  const fetcher = async (path, options) => {
+    assert.equal(path, '/api/member/resume/pdf');
+    assert.equal(options.method, 'GET');
+    assert.equal(options.headers['X-Account'], 'ana_silva');
+    return new Response(pdf);
+  };
+  assert.equal(await (await accountRequest('/api/member/resume/pdf', undefined, {fetcher, account:'ana_silva', pdf:true})).text(), '%PDF-test');
+  await assert.rejects(accountRequest('/api/member/resume/pdf', undefined, {pdf:true,
+    fetcher:async () => Response.json({error:'Salve seu currículo antes de continuar.'}, {status:422})}), /Salve seu currículo/);
+});

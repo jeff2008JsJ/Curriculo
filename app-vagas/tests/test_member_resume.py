@@ -9,6 +9,7 @@ from datetime import datetime, timezone
 from http.client import HTTPConnection
 from http.server import ThreadingHTTPServer
 from unittest.mock import patch
+from pypdf import PdfReader
 
 import accounts
 import member_resume
@@ -21,6 +22,9 @@ BRUNO = "Bruno Exemplo\nContador com experiência em conciliações."
 ADAPTED = "Alice Exemplo\nAnalista de dados com experiência em SQL e planilhas."
 JOB = {"job": {"title": "Analista de dados", "company": "Empresa exemplo", "description": "Criar relatórios em SQL."}}
 ENDPOINT = "/api/member/resume"
+PROFILE = {"name": "Alice Exemplo", "role": "Analista de Dados", "city": "Recife",
+           "contact": "alice@example.test", "skills": "SQL e planilhas",
+           "experience": "Assistente na Empresa Exemplo"}
 
 
 class QuietHandler(Handler):
@@ -62,6 +66,10 @@ class MemberResumeTest(unittest.TestCase):
         try:
             response = http.getresponse()
             raw = response.read()
+            if response.getheader("Content-Type") == "application/pdf":
+                self.assertEqual(response.getheader("Cache-Control"), "no-store")
+                self.assertIn("attachment", response.getheader("Content-Disposition"))
+                return response.status, raw
             return response.status, json.loads(raw) if raw else None
         finally:
             http.close()
@@ -120,6 +128,56 @@ class MemberResumeTest(unittest.TestCase):
         self.assertEqual((status, result["remaining"]), (502, 4))
         self.assertNotIn("private upstream error", result["error"])
         self.assertEqual(self.request(ENDPOINT, token=bruno, username="bruno")[1]["remaining"], 4)
+
+    def test_profile_draft_has_only_supplied_facts_and_is_not_saved(self):
+        alice = self.register("alice")
+        bruno = self.register("bruno")
+        endpoint = ENDPOINT + "/draft"
+        self.assertEqual(self.request(endpoint, PROFILE)[0], 401)
+        self.assertEqual(self.request(endpoint, PROFILE, token=bruno)[0], 403)
+        self.assertEqual(self.request(endpoint, PROFILE, token=alice, headers={"Sec-Fetch-Site": "cross-site"})[0], 403)
+        with patch("member_resume.gemini_json", return_value={"order": ["skills", "experience"]}) as provider:
+            for invalid in ({}, {**PROFILE, "username": "bruno"}, {**PROFILE, "role": "x" * 151}, {**PROFILE, "experience": "\x00"}):
+                self.assertEqual(self.request(endpoint, invalid, token=alice)[0], 400)
+            provider.assert_not_called()
+            self.assertEqual(self.request(ENDPOINT, token=alice)[1]["remaining"], 5)
+            status, draft = self.request(endpoint, PROFILE, token=alice)
+            self.assertEqual((status, draft["remaining"]), (200, 4))
+            self.assertEqual(draft["text"], "Alice Exemplo\nRecife\nalice@example.test\n\nOBJETIVO\nAnalista de Dados\n\nHABILIDADES\nSQL e planilhas\n\nEXPERIÊNCIA PROFISSIONAL\nAssistente na Empresa Exemplo")
+            prompt = provider.call_args.args[2]
+            self.assertEqual(prompt, {"objetivo": PROFILE["role"], "secoes": {
+                "experience": PROFILE["experience"], "skills": PROFILE["skills"]}})
+        self.assertEqual(self.request(ENDPOINT, token=alice)[1]["text"], "")
+
+        with patch("member_resume.gemini_json", return_value={"order": ["skills", "diploma inventado"]}):
+            status, invalid_draft = self.request(endpoint, PROFILE, token=alice)
+            self.assertEqual((status, invalid_draft["remaining"]), (502, 3))
+            self.assertNotIn("diploma", json.dumps(invalid_draft))
+        self.assertEqual(self.request(ENDPOINT, {"text": draft["text"], "revision": None}, token=alice)[0], 200)
+        with patch("member_resume.gemini_json", return_value={"text": ADAPTED}) as provider:
+            for remaining in (2, 1, 0):
+                self.assertEqual(self.request(ENDPOINT + "/adapt", JOB, token=alice)[1]["remaining"], remaining)
+            self.assertEqual(self.request(endpoint, PROFILE, token=alice)[0], 429)
+            self.assertEqual(provider.call_count, 3)
+        self.assertEqual(self.request(ENDPOINT, token=bruno, username="bruno")[1]["remaining"], 5)
+
+    def test_pdf_download_uses_only_the_authenticated_accounts_saved_resume(self):
+        alice = self.register("alice")
+        bruno = self.register("bruno")
+        endpoint = ENDPOINT + "/pdf"
+        self.assertEqual(self.request(endpoint)[0], 401)
+        self.assertEqual(self.request(endpoint, token=alice)[0], 422)
+        self.assertEqual(self.request(ENDPOINT, {"text": RESUME, "revision": None}, token=alice)[0], 200)
+        self.assertEqual(self.request(ENDPOINT, {"text": BRUNO, "revision": None}, token=bruno, username="bruno")[0], 200)
+        self.assertEqual(self.request(endpoint, token=bruno)[0], 403)
+        for user, token, expected, forbidden in (("alice", alice, "Alice Exemplo", "Bruno Exemplo"),
+                                                 ("bruno", bruno, "Bruno Exemplo", "Alice Exemplo")):
+            status, pdf = self.request(endpoint + "?username=bruno", token=token, username=user)
+            self.assertEqual(status, 200)
+            text = PdfReader(io.BytesIO(pdf)).pages[0].extract_text()
+            self.assertIn(expected, text)
+            self.assertNotIn(forbidden, text)
+        self.assertEqual(self.request(ENDPOINT, token=alice)[1]["remaining"], 5)
 
     def test_concurrent_reservations_and_brasilia_midnight(self):
         with patch("member_resume.datetime") as clock:

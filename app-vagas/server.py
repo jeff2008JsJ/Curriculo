@@ -50,9 +50,9 @@ PUBLIC_ROUTES = frozenset({
     "/", "/index.html", "/catalog.js", "/catalog-state.js", "/catalog.css", "/account-form.js", "/member-resume.js",
     "/store.js", "/feeds.js", "/ui.js", "/icon.svg", "/apple-touch-icon.png",
     "/icon-192.png", "/icon-512.png", "/manifest.webmanifest", "/api/catalog",
-    "/sync.js", "/api/account", "/api/member/sync", "/api/member/resume",
+    "/sync.js", "/api/account", "/api/member/sync", "/api/member/resume", "/api/member/resume/pdf",
 })
-MEMBER_RESUME_POST_ROUTES = {"/api/member/resume", "/api/member/resume/adapt"}
+MEMBER_RESUME_POST_ROUTES = {"/api/member/resume", "/api/member/resume/adapt", "/api/member/resume/draft"}
 MEMBER_POST_ROUTES = {"/api/account/register", "/api/account/login", "/api/account/logout", "/api/member/sync"} | MEMBER_RESUME_POST_ROUTES
 
 
@@ -159,6 +159,9 @@ class Handler(BaseHTTPRequestHandler):
             elif route == "/api/member/resume/adapt":
                 result = member_resume.adapt_resume(username, validate_job(payload))
                 self.json_reply(502 if "error" in result else 200, result)
+            elif route == "/api/member/resume/draft":
+                result = member_resume.draft_resume(username, payload)
+                self.json_reply(502 if "error" in result else 200, result)
             elif route == "/api/sync":
                 self.json_reply(200, write_state(payload))
             elif route == "/api/resume/pdf":
@@ -191,7 +194,7 @@ class Handler(BaseHTTPRequestHandler):
         route = urlsplit(self.path).path
         if route not in PUBLIC_ROUTES and not self.authorized():
             return
-        if route in {"/api/account", "/api/member/sync", "/api/member/resume"}:
+        if route in {"/api/account", "/api/member/sync", "/api/member/resume", "/api/member/resume/pdf"}:
             if self.headers.get("Sec-Fetch-Site") == "cross-site" or self.headers.get("X-Requested-With") != "ProximoPasso":
                 self.json_reply(403, {"error": "Abra esta ação pelo catálogo."})
                 return
@@ -201,12 +204,15 @@ class Handler(BaseHTTPRequestHandler):
                     self.json_reply(200, {"account": current["account"] if current else None})
                 elif route == "/api/member/resume":
                     self.json_reply(200, member_resume.get_resume(self.member()["username"]))
+                elif route == "/api/member/resume/pdf":
+                    pdf = member_resume.download_resume(self.member()["username"])
+                    self.reply(200, pdf, "application/pdf", "Meu_curriculo.pdf")
                 else:
                     member = self.member()
                     self.json_reply(200, read_state(path=accounts.member_path(member["username"])))
             except accounts.AccountError as error:
                 self.json_reply(error.status, {"error": str(error)})
-            except (OSError, ValueError, KeyError, TypeError):
+            except (OSError, ValueError, KeyError, TypeError, ImportError):
                 self.json_reply(503, {"error": "Conta indisponível. Seus dados locais foram mantidos."})
             return
         if route == "/api/catalog":
