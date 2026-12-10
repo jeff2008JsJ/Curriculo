@@ -5,7 +5,6 @@ export const AREAS = ['Dados e BI', 'Automação e Processos', 'Desenvolvimento'
 const MAX_JOBS = 2000;
 export const JOB_FIELDS = ['id','company','title','url','modalities','status','location','message','fit','notes','skills','publishedOn','deadline','verifiedOn','publicationNote','area','featured','appliedAt','updatedAt','source','sourceUrl'];
 export const safeKey = key => typeof key==='string' && key.length>0 && key.length<=100 && !['__proto__','prototype','constructor'].includes(key);
-export const safeDeletionKey = key => safeKey(key) || (typeof key==='string' && key.length<=2000 && (key.startsWith('url:') || key.startsWith('role:')));
 
 export function validateSync(sync) {
   if(!sync || sync.version!==1 || !sync.clocks || !sync.deleted || Array.isArray(sync.clocks) || Array.isArray(sync.deleted) || typeof sync.clocks!=='object' || typeof sync.deleted!=='object')throw new Error('Histórico de sincronização inválido.');
@@ -13,14 +12,14 @@ export function validateSync(sync) {
     if(!Array.isArray(value) || value.length!==2 || !Number.isSafeInteger(value[0]) || value[0]<0 || value[0]>8640000000000000 || typeof value[1]!=='string' || !/^[a-zA-Z0-9-]{1,100}$/.test(value[1]))throw new Error('Revisão de sincronização inválida.');
     return [...value];
   };
-  const entries=(map,limit,convert,validKey=safeKey)=>{
+  const entries=(map,limit,convert)=>{
     if(Object.keys(map).length>limit)throw new Error('Histórico de sincronização excede o limite. Exporte um backup.');
-    return Object.fromEntries(Object.entries(map).map(([id,value])=>{if(!validKey(id))throw new Error('Identificador inválido.');return [id,convert(value)];}));
+    return Object.fromEntries(Object.entries(map).map(([id,value])=>{if(!safeKey(id))throw new Error('Identificador inválido.');return [id,convert(value)];}));
   };
   return {version:1,clocks:entries(sync.clocks,2000,fields=>{
     if(!fields || typeof fields!=='object' || Array.isArray(fields) || Object.keys(fields).some(key=>!JOB_FIELDS.includes(key)))throw new Error('Campos de sincronização inválidos.');
     return Object.fromEntries(Object.entries(fields).map(([key,value])=>[key,stamp(value)]));
-  }),deleted:entries(sync.deleted,10000,stamp,safeDeletionKey)};
+  }),deleted:entries(sync.deleted,10000,stamp)};
 }
 
 export function localDateFromTimestamp(value) {

@@ -20,9 +20,9 @@ class Response(io.BytesIO):
 
 
 class CloudTest(unittest.TestCase):
-    def test_shared_feed_identity_tombstones_accept_bounded_urls_and_roles_only(self):
+    def test_deletion_ids_are_bounded_and_do_not_accept_url_aliases(self):
         state=json.loads(json.dumps(EMPTY))
-        state['sync']['deleted']={'role:companhia|analista de dados':[100,'phone'],'url:https://example.com/'+('a'*300):[100,'phone']}
+        state['sync']['deleted']={'feed-jobicy-original':[100,'phone']}
         cloudsync.validate_state(state)
         state['sync']['deleted']['x'*101]=[100,'phone']
         with self.assertRaises(ValueError):cloudsync.validate_state(state)

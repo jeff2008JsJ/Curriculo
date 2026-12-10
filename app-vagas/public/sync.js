@@ -1,8 +1,6 @@
-import {JOB_FIELDS, safeDeletionKey, validateSync, validateJobs, parseBackupState} from './store.js';
-import {feedKeys} from './feeds.js';
+import {JOB_FIELDS, safeKey, validateSync, validateJobs, parseBackupState} from './store.js';
 
 const BASE=[0,'seed'];
-const identityKeys=job=>job.source?feedKeys(job):[job.id];
 export const canonical=value=>JSON.stringify(value,(_,v)=>v && !Array.isArray(v) && typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
 const compare=(a=BASE,b=BASE)=>a[0]-b[0] || (a[1]<b[1]?-1:a[1]>b[1]?1:0);
 const newest=(a,b)=>!a?b:!b?a:compare(a,b)>=0?a:b;
@@ -27,7 +25,7 @@ export function bootstrap(state,seed=[],now=Date.now()) {
     return [job.id,fields];
   }));
   // Old backups have no deletion date: never pretend an old exclusion happened now.
-  const deleted=Object.fromEntries(checked.dismissedFeedKeys.filter(safeDeletionKey).map(id=>[id,[1,'legacy']]));
+  const deleted=Object.fromEntries(checked.dismissedFeedKeys.filter(key=>!key.startsWith('url:') && !key.startsWith('role:') && safeKey(key)).map(id=>[id,[1,'legacy']]));
   return {...checked,sync:{version:1,clocks,deleted}};
 }
 
@@ -42,7 +40,7 @@ export function recordChanges(previous,next,seed=[],now=Date.now(),actor=crypto.
     if(!prior || prior.status!==job.status || prior.appliedAt!==job.appliedAt)fields.status=fields.appliedAt=change;
     sync.clocks[job.id]=fields;
   }
-  for(const [id,job] of old)if(!ids.has(id)){for(const key of identityKeys(job))sync.deleted[key]=stamp;delete sync.clocks[id];}
+  for(const id of old.keys())if(!ids.has(id)){sync.deleted[id]=stamp;delete sync.clocks[id];}
   return {jobs,dismissedFeedKeys:[...new Set([...before.dismissedFeedKeys,...next.dismissedFeedKeys])],sync:validateSync(sync)};
 }
 
@@ -57,8 +55,8 @@ function mergeRecords(entries) {
     job[field]=winner.job[field];fields[field]=winner.fields[field];
     winners[field]=winner;
   }
-  // Stable id for duplicate provider listings; retain the newest explicit creation/restore.
-  job.id=entries.map(entry=>entry.job.id).sort()[0];
+  // All entries refer to the same stable id; never infer identity from a title/link.
+  job.id=entries[0].job.id;
   fields.id=entries.map(entry=>entry.fields.id).reduce(newest);
   job.appliedAt=winners.status.job.appliedAt;fields.appliedAt=fields.status;
   return {job,fields};
@@ -68,15 +66,14 @@ export function mergeStates(left,right) {
   const a=bootstrap(left),b=bootstrap(right);
   const deleted=Object.fromEntries([...new Set([...Object.keys(a.sync.deleted),...Object.keys(b.sync.deleted)])].sort().map(id=>[id,newest(a.sync.deleted[id],b.sync.deleted[id])]));
   const entries=[...a.jobs.map(job=>({job,fields:a.sync.clocks[job.id]})),...b.jobs.map(job=>({job,fields:b.sync.clocks[job.id]}))];
-  // Feed aliases follow discovery's URL/company+role rules; manual jobs keep their ids.
-  const parents=entries.map((_,i)=>i),known=new Map(),groups=new Map();
-  const root=i=>parents[i]===i?i:(parents[i]=root(parents[i]));
-  entries.forEach((entry,i)=>{for(const key of identityKeys(entry.job)){if(known.has(key))parents[root(i)]=root(known.get(key));known.set(key,i);}});
-  entries.forEach((entry,i)=>{const id=root(i);if(!groups.has(id))groups.set(id,[]);groups.get(id).push(entry);});
+  // Discovery can skip similar incoming ads, but sync must not destructively fuse
+  // two independently saved applications just because company/title/URL match.
+  const groups=new Map();
+  entries.forEach(entry=>{const id=entry.job.id;if(!groups.has(id))groups.set(id,[]);groups.get(id).push(entry);});
   const jobs=[],clocks=Object.create(null);
   for(const group of groups.values()){
     const {job,fields}=mergeRecords(group);
-    const removal=[...group.flatMap(entry=>identityKeys(entry.job)),...identityKeys(job)].map(key=>deleted[key]).filter(Boolean).reduce(newest,undefined);
+    const removal=deleted[job.id];
     // Deletion wins discovery/stale edits, but a later explicit restore can revive it.
     if(removal && compare(removal,fields.id)>=0)continue;
     jobs.push(job);clocks[job.id]=fields;
