@@ -53,8 +53,8 @@ def credentials(payload, *, registering=False):
         raise AccountError("Informe o usuário.")
     username = username.strip().lower()
     account_path(username)
-    if not isinstance(password, str) or not (12 if registering else 1) <= len(password) <= 128:
-        raise AccountError("Use uma senha entre 12 e 128 caracteres." if registering else "Usuário ou senha inválidos.")
+    if not isinstance(password, str) or not (6 if registering else 1) <= len(password) <= 128:
+        raise AccountError("Use uma senha entre 6 e 128 caracteres." if registering else "Usuário ou senha inválidos.")
     return username, password
 
 

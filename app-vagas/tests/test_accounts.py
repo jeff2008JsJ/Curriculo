@@ -96,6 +96,19 @@ class AccountTest(unittest.TestCase):
         self.assertEqual(error.exception.status, 409)
         self.assertEqual(self.blob.docs, before)
 
+    def test_six_character_password_registers_and_logs_in_without_changing_hashing(self):
+        for length in (0, 5, 129):
+            with self.subTest(length=length), self.assertRaises(accounts.AccountError):
+                accounts.register({"username": "shortpass", "name": "João Luís", "password": "a" * length})
+        public, _ = accounts.register({"username": "shortpass", "name": "João Luís", "password": "a" * 6})
+        logged, token = accounts.login({"username": "shortpass", "password": "a" * 6})
+        self.assertEqual(logged, public)
+        self.assertEqual(public["name"], "João Luís")
+        stored = accounts.load_account("shortpass")["state"]
+        self.assertEqual(len(stored["passwordHash"]), 128)
+        self.assertNotEqual(stored["passwordHash"], "a" * 6)
+        self.assertEqual(accounts.session(f"{accounts.COOKIE}={token}")["account"], public)
+
     def test_wrong_password_lockout_is_persistent_and_expired_tokens_are_rejected(self):
         with patch("accounts.time.time", return_value=1000):
             _, token = self.register()
@@ -161,7 +174,7 @@ class AccountTest(unittest.TestCase):
             return result
         try:
             with patch.dict(os.environ, {"APP_PASSWORD": ""}):
-                for path in ("/", "/catalog.js", "/catalog-state.js", "/catalog.css", "/store.js", "/feeds.js", "/sync.js"):
+                for path in ("/", "/catalog.js", "/catalog-state.js", "/catalog.css", "/store.js", "/feeds.js", "/sync.js", "/account-form.js"):
                     self.assertEqual(request(path)[0], 200, path)
                 self.assertEqual(request("/painel")[0], 503)
                 self.assertNotIn(b"seed.js", request("/")[2])

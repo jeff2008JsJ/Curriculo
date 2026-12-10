@@ -22,6 +22,7 @@ FILES = {
     "/painel": (PUBLIC / "index.html", "text/html; charset=utf-8"),
     "/painel/": (PUBLIC / "index.html", "text/html; charset=utf-8"),
     "/catalog.js": (PUBLIC / "catalog.js", "text/javascript; charset=utf-8"),
+    "/account-form.js": (PUBLIC / "account-form.js", "text/javascript; charset=utf-8"),
     "/catalog-state.js": (PUBLIC / "catalog-state.js", "text/javascript; charset=utf-8"),
     "/catalog.css": (PUBLIC / "catalog.css", "text/css; charset=utf-8"),
     "/styles.css": (PUBLIC / "styles.css", "text/css; charset=utf-8"),
@@ -44,7 +45,7 @@ FILES = {
 
 # An explicit public allowlist: no profile seed, resume, AI, sync or private UI.
 PUBLIC_ROUTES = frozenset({
-    "/", "/index.html", "/catalog.js", "/catalog-state.js", "/catalog.css",
+    "/", "/index.html", "/catalog.js", "/catalog-state.js", "/catalog.css", "/account-form.js",
     "/store.js", "/feeds.js", "/ui.js", "/icon.svg", "/apple-touch-icon.png",
     "/icon-192.png", "/icon-512.png", "/manifest.webmanifest", "/api/catalog",
     "/sync.js", "/api/account", "/api/member/sync",

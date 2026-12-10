@@ -3,6 +3,7 @@ import {mergeFeedJobs, requestFeeds} from './feeds.js';
 import {VISITOR_KEY, memberKey, loadVisitorState, saveVisitorJobs, trackVisitorJob} from './catalog-state.js';
 import {recordChanges, createSync} from './sync.js';
 import {confirmAction} from './ui.js';
+import {validateAccountFields, suggestUsername, accountRequest} from './account-form.js';
 
 const $=selector=>document.querySelector(selector);
 const escape=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -106,10 +107,6 @@ async function refresh({manual=false}={}){
   finally{refreshing=false;$('#refresh-catalog').disabled=false;}
 }
 $('#refresh-catalog').addEventListener('click',()=>refresh({manual:true}));
-async function accountRequest(path,body){
-  const response=await fetch(path,{method:body?'POST':'GET',headers:{'X-Requested-With':'ProximoPasso',...(body?{'Content-Type':'application/json'}:{})},cache:'no-store',signal:AbortSignal.timeout(25000),...(body?{body:JSON.stringify(body)}:{})});
-  const data=await response.json();if(!response.ok)throw new Error(data.error||'Não foi possível acessar a conta.');return data;
-}
 function switchAccount(next){
   account=next;epoch++;const currentEpoch=epoch;
   cloud=null;key=account?memberKey(account.username):VISITOR_KEY;loadLocal();render();
@@ -130,26 +127,70 @@ async function checkAccount(){
   catch{if(!account)$('#member-sync-state').textContent='Login temporariamente indisponível. Você pode explorar e salvar vagas neste navegador.';}
 }
 $('#sync-member').addEventListener('click',()=>cloud?.run());
-$('#open-account').addEventListener('click',()=>{$('#account-error').hidden=true;$('#account-dialog').showModal();});
+const accountFields=['name','username','password'];
+let usernameEdited=false;
+const accountInput=field=>$('#account-form').elements.namedItem(field);
+function updateUsernameSuggestion(){
+  const register=$('#account-mode').value==='register';
+  if(register&&!usernameEdited)accountInput('username').value=suggestUsername(accountInput('name').value);
+  const username=accountInput('username').value.trim().toLowerCase();
+  const valid=username&&!validateAccountFields({username,password:'valid!'},'login').username;
+  $('#account-username-preview').hidden=!register||!valid;
+  $('#account-username-preview').textContent=valid?'Seu login será: '+username:'';
+}
+function fieldError(field,message=''){
+  const error=$('#account-'+field+'-error');error.textContent=message;error.hidden=!message;
+  if(message)accountInput(field).setAttribute('aria-invalid','true');else accountInput(field).removeAttribute('aria-invalid');
+}
+function clearAccountErrors(){accountFields.forEach(field=>fieldError(field));$('#account-error').hidden=true;}
+$('#open-account').addEventListener('click',()=>{clearAccountErrors();$('#account-dialog').showModal();});
 $('#close-account').addEventListener('click',()=>$('#account-dialog').close());
+$('#account-dialog').addEventListener('close',()=>{accountInput('password').value='';clearAccountErrors();});
 $('#account-mode').addEventListener('change',()=>{
+  clearAccountErrors();
   const register=$('#account-mode').value==='register';
   $('#name-field').hidden=!register;$('#registration-note').hidden=!register;
   $('#account-form [name="name"]').required=register;
-  const password=$('#account-form [name="password"]');password.minLength=register?12:1;password.autocomplete=register?'new-password':'current-password';
+  const password=$('#account-form [name="password"]');password.autocomplete=register?'new-password':'current-password';
+  password.minLength=register?6:1;
+  updateUsernameSuggestion();
   $('#submit-account').textContent=register?'Criar minha conta':'Entrar';
 });
 $('#account-form').noValidate=true;
+$('#account-form').addEventListener('input',event=>{
+  const field=event.target.name;
+  if(field==='username')usernameEdited=true;
+  if(field==='name'||field==='username')updateUsernameSuggestion();
+  if(field==='name'&&!usernameEdited&&accountInput('username').getAttribute('aria-invalid')==='true'){
+    const errors=validateAccountFields(Object.fromEntries(new FormData(event.currentTarget)),$('#account-mode').value);
+    fieldError('username',errors.username);
+  }
+  if(accountFields.includes(field)&&event.target.getAttribute('aria-invalid')==='true'){
+    const errors=validateAccountFields(Object.fromEntries(new FormData(event.currentTarget)),$('#account-mode').value);
+    fieldError(field,errors[field]);
+    if(!$('#account-form [aria-invalid="true"]'))$('#account-error').hidden=true;
+  }
+});
 $('#account-form').addEventListener('submit',async event=>{
-  event.preventDefault();if(accountBusy)return;accountBusy=true;$('#submit-account').disabled=true;$('#account-error').hidden=true;
-  const form=new FormData(event.target),mode=$('#account-mode').value;
+  event.preventDefault();if(accountBusy)return;updateUsernameSuggestion();clearAccountErrors();
+  const values=Object.fromEntries(new FormData(event.target)),mode=$('#account-mode').value;
+  const errors=validateAccountFields(values,mode);
+  if(Object.keys(errors).length){
+    for(const [field,message] of Object.entries(errors))fieldError(field,message);
+    $('#account-error').textContent='Confira os campos indicados. Seus dados foram mantidos.';$('#account-error').hidden=false;
+    accountInput(Object.keys(errors)[0]).focus();return;
+  }
+  accountBusy=true;$('#submit-account').disabled=true;
   try{
-    const result=await accountRequest('/api/account/'+mode,Object.fromEntries(form));
-    switchAccount(result.account);event.target.reset();$('#account-mode').dispatchEvent(new Event('change'));$('#account-dialog').close();
+    const result=await accountRequest('/api/account/'+mode,values);
+    switchAccount(result.account);event.target.reset();usernameEdited=false;$('#account-mode').dispatchEvent(new Event('change'));$('#account-dialog').close();
     try{localStorage.setItem(ACCOUNT_EVENT,String(Date.now()));}catch{}
     notify('Conta conectada. Suas vagas são privadas e separadas das outras pessoas.');
-  }catch(error){$('#account-error').textContent=error.message;$('#account-error').hidden=false;}
-  finally{$('#account-form [name="password"]').value='';accountBusy=false;$('#submit-account').disabled=false;}
+  }catch(error){
+    $('#account-error').textContent=error.message;$('#account-error').hidden=false;
+    if(mode==='register'&&error.status===409){fieldError('username',error.message);accountInput('username').focus();}
+  }
+  finally{accountBusy=false;$('#submit-account').disabled=false;}
 });
 $('#logout').addEventListener('click',async()=>{
   if(accountBusy)return;accountBusy=true;
