@@ -4,8 +4,10 @@ import {VISITOR_KEY, memberKey, loadVisitorState, saveVisitorJobs, trackVisitorJ
 import {recordChanges, createSync} from './sync.js';
 import {confirmAction} from './ui.js';
 import {validateAccountFields, suggestUsername, accountRequest} from './account-form.js';
+import {createMemberResume} from './member-resume.js';
 
 const $=selector=>document.querySelector(selector);
+const memberResume=createMemberResume($('#member-resume-dialog'));
 const escape=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const ACCOUNT_EVENT='proximo-passo.account.changed';
 const filters={query:'',area:'Todas',status:'Todos'};
@@ -32,7 +34,7 @@ function card(job) {
   const item=saved||job;
   const initials=item.company.split(/\s+/).slice(0,2).map(word=>word[0]).join('');
   const source=item.sourceUrl||item.url;
-  return `<article class="job-card" data-job="${escape(item.id)}"><div class="card-content"><div class="company-line"><span class="company-mark" aria-hidden="true">${escape(initials)}</span><span>${escape(item.company)}</span></div><h3>${escape(item.title)}</h3><p class="location">${escape(item.location)}</p><div class="tags"><span class="tag">${escape(item.modalities.join(' / '))}</span><span class="tag area">${escape(item.area)}</span>${saved?`<span class="tag">${escape(saved.status)}</span>`:''}</div><p class="source">Fonte: <a href="${escape(safeUrl(source))}" target="_blank" rel="noopener noreferrer">${escape(item.source||'Anúncio original')} ↗</a>${item.publishedOn?` · ${escape(item.publishedOn.split('-').reverse().join('/'))}`:''}</p>${item.appliedAt?`<p class="source">Candidatura registrada em ${escape(new Date(item.appliedAt).toLocaleDateString('pt-BR'))}</p>`:''}${item.deadline?`<p class="source">Prazo informado: ${escape(item.deadline.split('-').reverse().join('/'))}</p>`:''}</div><div class="card-actions">${view==='saved'?`<label class="sr-only" for="status-${escape(item.id)}">Status de ${escape(item.title)}</label><select id="status-${escape(item.id)}" class="status-select" data-action="status">${STATUSES.map(status=>`<option${status===item.status?' selected':''}>${status}</option>`).join('')}</select>`:`<button type="button" class="button ${saved?'secondary':'primary'}" data-action="save"${saved?' disabled':''}>${saved?'Salva em Minhas vagas':'Salvar vaga'}</button>`}<a class="button secondary" href="${escape(safeUrl(item.url))}" target="_blank" rel="noopener noreferrer" data-action="apply">${canApplyToJob(item,today())?'Candidatar ↗':'Ver anúncio ↗'}</a>${view==='saved'?'<button class="text-button remove" type="button" data-action="remove">Remover</button>':''}</div></article>`;
+  return `<article class="job-card" data-job="${escape(item.id)}"><div class="card-content"><div class="company-line"><span class="company-mark" aria-hidden="true">${escape(initials)}</span><span>${escape(item.company)}</span></div><h3>${escape(item.title)}</h3><p class="location">${escape(item.location)}</p><div class="tags"><span class="tag">${escape(item.modalities.join(' / '))}</span><span class="tag area">${escape(item.area)}</span>${saved?`<span class="tag">${escape(saved.status)}</span>`:''}</div><p class="source">Fonte: <a href="${escape(safeUrl(source))}" target="_blank" rel="noopener noreferrer">${escape(item.source||'Anúncio original')} ↗</a>${item.publishedOn?` · ${escape(item.publishedOn.split('-').reverse().join('/'))}`:''}</p>${item.appliedAt?`<p class="source">Candidatura registrada em ${escape(new Date(item.appliedAt).toLocaleDateString('pt-BR'))}</p>`:''}${item.deadline?`<p class="source">Prazo informado: ${escape(item.deadline.split('-').reverse().join('/'))}</p>`:''}</div><div class="card-actions">${view==='saved'?`<label class="sr-only" for="status-${escape(item.id)}">Status de ${escape(item.title)}</label><select id="status-${escape(item.id)}" class="status-select" data-action="status">${STATUSES.map(status=>`<option${status===item.status?' selected':''}>${status}</option>`).join('')}</select>`:`<button type="button" class="button ${saved?'secondary':'primary'}" data-action="save"${saved?' disabled':''}>${saved?'Salva em Minhas vagas':'Salvar vaga'}</button>`}<a class="button secondary" href="${escape(safeUrl(item.url))}" target="_blank" rel="noopener noreferrer" data-action="apply">${canApplyToJob(item,today())?'Candidatar ↗':'Ver anúncio ↗'}</a>${view==='saved'?'<button class="text-button remove" type="button" data-action="remove">Remover</button>':''}<button type="button" class="text-button" data-action="resume">Adaptar currículo com IA</button></div></article>`;
 }
 function render() {
   $('#catalog-count').textContent=catalog.length;$('#saved-count').textContent=state.jobs.length;
@@ -61,6 +63,10 @@ $('#catalog-list').addEventListener('click',async event=>{
   const button=event.target.closest('button[data-action]');if(!button)return;
   const id=button.closest('[data-job]').dataset.job;
   const job=state.jobs.find(item=>item.id===id)||catalog.find(item=>item.id===id);if(!job)return;
+  if(button.dataset.action==='resume'){
+    if(account)memberResume.open(job);
+    else $('#open-account').click();
+  }
   if(button.dataset.action==='save'&&commit(jobs=>jobs.some(item=>item.id===job.id)?jobs:trackVisitorJob(jobs,job),{bookmark:true}))notify('Vaga salva. Você pode acompanhá-la em Minhas vagas.');
   if(button.dataset.action==='remove'){
     const version=epoch;
@@ -107,8 +113,10 @@ async function refresh({manual=false}={}){
   finally{refreshing=false;$('#refresh-catalog').disabled=false;}
 }
 $('#refresh-catalog').addEventListener('click',()=>refresh({manual:true}));
+$('#open-member-resume').addEventListener('click',()=>memberResume.open());
 function switchAccount(next){
   account=next;epoch++;const currentEpoch=epoch;
+  memberResume.setAccount(account);$('#open-member-resume').hidden=!account;
   cloud=null;key=account?memberKey(account.username):VISITOR_KEY;loadLocal();render();
   $('#open-account').textContent=account?`${account.name} · Minha conta`:'Entrar / Criar conta';
   $('#logout').hidden=!account;$('#sync-member').hidden=!account;

@@ -50,3 +50,14 @@ test('network errors, non-JSON responses, and timeout have Portuguese retry guid
   const fetcher = (_path, {signal}) => new Promise((_resolve, reject) => signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError'))));
   await assert.rejects(accountRequest('/api/account', undefined, {fetcher, timeout:5}), /campos foram mantidos/);
 });
+
+test('resume requests bind to the account and preserve a failed attempt’s remaining quota', async () => {
+  const fetcher = async (path, options) => {
+    assert.equal(path, '/api/member/resume/adapt');
+    assert.equal(options.headers['X-Account'], 'ana_silva');
+    assert.equal(options.cache, 'no-store');
+    return {ok:false, status:502, json:async () => ({error:'Gemini indisponível', remaining:4})};
+  };
+  await assert.rejects(accountRequest('/api/member/resume/adapt', {job:{}}, {fetcher, account:'ana_silva'}),
+    error => error.status === 502 && error.remaining === 4);
+});

@@ -13,6 +13,7 @@ from resume import MAX_BODY, base_result, generate_resume, load_profile, make_pd
 from jobfeeds import discover_jobs
 from cloudsync import MAX_SYNC_BYTES, Conflict, read_state, write_state
 import accounts
+import member_resume
 
 ROOT = Path(__file__).resolve().parent
 PUBLIC = ROOT / "public"
@@ -23,6 +24,7 @@ FILES = {
     "/painel/": (PUBLIC / "index.html", "text/html; charset=utf-8"),
     "/catalog.js": (PUBLIC / "catalog.js", "text/javascript; charset=utf-8"),
     "/account-form.js": (PUBLIC / "account-form.js", "text/javascript; charset=utf-8"),
+    "/member-resume.js": (PUBLIC / "member-resume.js", "text/javascript; charset=utf-8"),
     "/catalog-state.js": (PUBLIC / "catalog-state.js", "text/javascript; charset=utf-8"),
     "/catalog.css": (PUBLIC / "catalog.css", "text/css; charset=utf-8"),
     "/styles.css": (PUBLIC / "styles.css", "text/css; charset=utf-8"),
@@ -45,12 +47,13 @@ FILES = {
 
 # An explicit public allowlist: no profile seed, resume, AI, sync or private UI.
 PUBLIC_ROUTES = frozenset({
-    "/", "/index.html", "/catalog.js", "/catalog-state.js", "/catalog.css", "/account-form.js",
+    "/", "/index.html", "/catalog.js", "/catalog-state.js", "/catalog.css", "/account-form.js", "/member-resume.js",
     "/store.js", "/feeds.js", "/ui.js", "/icon.svg", "/apple-touch-icon.png",
     "/icon-192.png", "/icon-512.png", "/manifest.webmanifest", "/api/catalog",
-    "/sync.js", "/api/account", "/api/member/sync",
+    "/sync.js", "/api/account", "/api/member/sync", "/api/member/resume",
 })
-MEMBER_POST_ROUTES = {"/api/account/register", "/api/account/login", "/api/account/logout", "/api/member/sync"}
+MEMBER_RESUME_POST_ROUTES = {"/api/member/resume", "/api/member/resume/adapt"}
+MEMBER_POST_ROUTES = {"/api/account/register", "/api/account/login", "/api/account/logout", "/api/member/sync"} | MEMBER_RESUME_POST_ROUTES
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -102,7 +105,7 @@ class Handler(BaseHTTPRequestHandler):
     def member(self):
         current = accounts.session(self.headers.get("Cookie"))
         if not current:
-            raise accounts.AccountError("Entre na sua conta para sincronizar.", 401)
+            raise accounts.AccountError("Entre na sua conta para continuar.", 401)
         # A cookie can change in another tab while a sync is in flight. Never
         # let an old tab's state land in a different, newly signed-in account.
         if self.headers.get("X-Account") != current["account"]["username"]:
@@ -124,10 +127,17 @@ class Handler(BaseHTTPRequestHandler):
             self.json_reply(415, {"error": "Envie JSON."})
             return
         try:
+            if route in MEMBER_RESUME_POST_ROUTES:
+                username = self.member()["username"]
             if self.headers.get("Transfer-Encoding"):
                 raise ValueError("Formato de requisição não permitido.")
             length = int(self.headers.get("Content-Length", "0"))
-            if not 0 < length <= (MAX_SYNC_BYTES if route in {"/api/sync", "/api/member/sync"} else MAX_BODY):
+            limit = MAX_BODY
+            if route in {"/api/sync", "/api/member/sync"}:
+                limit = MAX_SYNC_BYTES
+            elif route == "/api/member/resume":
+                limit = member_resume.MAX_UPLOAD_BODY
+            if not 0 < length <= limit:
                 self.json_reply(413, {"error": "O conteúdo excede o limite permitido."})
                 return
             raw = self.rfile.read(length)
@@ -144,6 +154,11 @@ class Handler(BaseHTTPRequestHandler):
             elif route == "/api/member/sync":
                 member = self.member()
                 self.json_reply(200, write_state(payload, path=accounts.member_path(member["username"])))
+            elif route == "/api/member/resume":
+                self.json_reply(200, member_resume.save_resume(username, payload))
+            elif route == "/api/member/resume/adapt":
+                result = member_resume.adapt_resume(username, validate_job(payload))
+                self.json_reply(502 if "error" in result else 200, result)
             elif route == "/api/sync":
                 self.json_reply(200, write_state(payload))
             elif route == "/api/resume/pdf":
@@ -176,7 +191,7 @@ class Handler(BaseHTTPRequestHandler):
         route = urlsplit(self.path).path
         if route not in PUBLIC_ROUTES and not self.authorized():
             return
-        if route in {"/api/account", "/api/member/sync"}:
+        if route in {"/api/account", "/api/member/sync", "/api/member/resume"}:
             if self.headers.get("Sec-Fetch-Site") == "cross-site" or self.headers.get("X-Requested-With") != "ProximoPasso":
                 self.json_reply(403, {"error": "Abra esta ação pelo catálogo."})
                 return
@@ -184,6 +199,8 @@ class Handler(BaseHTTPRequestHandler):
                 if route == "/api/account":
                     current = accounts.session(self.headers.get("Cookie"))
                     self.json_reply(200, {"account": current["account"] if current else None})
+                elif route == "/api/member/resume":
+                    self.json_reply(200, member_resume.get_resume(self.member()["username"]))
                 else:
                     member = self.member()
                     self.json_reply(200, read_state(path=accounts.member_path(member["username"])))

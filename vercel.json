@@ -6,7 +6,7 @@
   "functions": {
     "api/index.py": {
       "maxDuration": 60,
-      "includeFiles": "{index.html,curriculo.pdf,app-vagas/server.py,app-vagas/resume.py,app-vagas/jobfeeds.py,app-vagas/cloudsync.py,app-vagas/accounts.py,app-vagas/public/**}",
+      "includeFiles": "{index.html,curriculo.pdf,app-vagas/server.py,app-vagas/resume.py,app-vagas/member_resume.py,app-vagas/jobfeeds.py,app-vagas/cloudsync.py,app-vagas/accounts.py,app-vagas/public/**}",
       "excludeFiles": "{app-vagas/.venv/**,app-vagas/tests/**,**/__pycache__/**,.github/**}"
     }
   },
