@@ -1,7 +1,7 @@
 import {safeUrl, validateJobs} from './store.js';
 
 export const FEED_CACHE_KEY='jefferson.vagas.feeds.v1';
-export const CATALOG_CACHE_KEY='proximo-passo.catalog.feeds.v1';
+export const CATALOG_CACHE_KEY='proximo-passo.catalog.feeds.v2';
 const SIX_HOURS=6*60*60*1000;
 const normalize=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\s+/g,' ').trim();
 

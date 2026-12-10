@@ -1,4 +1,4 @@
-"""Bounded, read-only discovery from documented public APIs; no scraping or keys."""
+"""Bounded, read-only discovery from public JSON endpoints; no scraping or keys."""
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from html import unescape
@@ -7,17 +7,34 @@ import re
 import threading
 import time
 import unicodedata
-from urllib.parse import urlsplit
+from urllib.parse import urlencode, urlsplit
 from urllib.request import Request, urlopen
 
 SOURCES = {
     "Remotive": "https://remotive.com/api/remote-jobs?limit=250",
     "Jobicy": "https://jobicy.com/api/jobs?count=100&geo=brazil,latam,anywhere",
 }
+CATALOG_SOURCES = {
+    **{
+        f"Gupy · {term}": "https://portal.gupy.io/api/job-search/jobs?" + urlencode({"jobName": term, "limit": 50})
+        for term in ("logística", "operações", "administrativo", "comercial", "financeiro",
+                     "recursos humanos", "atendimento", "dados", "desenvolvedor")
+    },
+    **{
+        f"SmartRecruiters · {board}": f"https://api.smartrecruiters.com/v1/companies/{board}/postings?country=br&limit=100"
+        for board in ("LouisDreyfusCompany", "BoschGroup", "Expeditors")
+    },
+}
+BRAZILIAN_STATES = set((
+    "ac acre al alagoas ap amapa am amazonas ba bahia ce ceara df distrito-federal "
+    "es espirito-santo go goias ma maranhao mt mato-grosso ms mato-grosso-do-sul mg minas-gerais "
+    "pa para pb paraiba pr parana pe pernambuco pi piaui rj rio-de-janeiro rn rio-grande-do-norte "
+    "rs rio-grande-do-sul ro rondonia rr roraima sc santa-catarina sp sao-paulo se sergipe to tocantins"
+).split())
 CACHE_SECONDS = 6 * 60 * 60  # Remotive recommends at most four requests/day.
 MAX_BYTES = 5_000_000
 _cache = {}
-_locks = {source: threading.Lock() for source in SOURCES}
+_locks = {source: threading.Lock() for source in (*SOURCES, *CATALOG_SOURCES)}
 
 
 def normalized(value):
@@ -64,6 +81,97 @@ def catalog_area_for(title, category=""):
     return area_for(category) or "Outras áreas"
 
 
+def brazilian_area_for(title, function=""):
+    value = normalized(title)
+    for pattern, area in (
+        (r"\b(tecnologia da informacao|ti|infraestrutura de ti|devops|sistemas|ciberseguranca)\b", "Desenvolvimento"),
+        (r"\b(logistic[ao]s?|operacoes|operacional|supply chain|estoque|estoquista|almoxarif\w*|armaz\w*|expedicao|fretes?|transportes?)\b", "Logística/Operações"),
+        (r"\b(rh|departamento pessoal|gente e gestao|recrutamento)\b", "Recursos Humanos"),
+        (r"\b(cobranca|faturamento|tesouraria|contas a (pagar|receber)|controladoria|fiscal)\b", "Finanças e Administração"),
+    ):
+        if re.search(pattern, value):
+            return area
+    area = catalog_area_for(title)
+    if area != "Outras áreas":
+        return area
+    return {
+        "supply_chain": "Logística/Operações", "distribution": "Logística/Operações",
+        "information_technology": "Desenvolvimento", "human_resources": "Recursos Humanos",
+        "administrative": "Finanças e Administração", "finance": "Finanças e Administração",
+        "accounting_auditing": "Finanças e Administração", "sales": "Vendas e Comercial",
+        "business_development": "Vendas e Comercial", "customer_service": "Atendimento e Suporte",
+    }.get(function, area)
+
+
+def job_dates(published, expires):
+    def parse(value):
+        return datetime.fromisoformat(str(value)[:10]).date().isoformat() if value else ""
+    published, expires = parse(published), parse(expires)
+    if expires and expires < datetime.now(timezone.utc).date().isoformat():
+        raise ValueError("Prazo encerrado")
+    return published, expires
+
+
+def feed_job(source, job_id, company, title, url, location, modality, area, published, expires, fit):
+    return {
+        "id": f"feed-{source.lower()}-{job_id}", "company": company, "title": title,
+        "url": url, "location": location, "modalities": [modality],
+        "area": area, "status": "Nova", "notes": "", "message": "", "skills": [],
+        "appliedAt": "", "updatedAt": "", "publishedOn": published, "deadline": expires,
+        "verifiedOn": "", "publicationNote": f"Publicação informada por {source}",
+        "featured": False, "source": source, "fit": fit,
+    }
+
+
+def listing_url(url):
+    parsed = urlsplit(url)
+    if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password:
+        raise ValueError("Link de vaga inválido")
+    return parsed
+
+
+def normalize_brazilian_job(source, raw):
+    if not isinstance(raw, dict):
+        return None
+    provider, _, board = source.partition(" · ")
+    job_id = str(raw.get("id") or "")
+    if not re.fullmatch(r"[0-9]{1,30}", job_id):
+        return None
+    title = text(raw.get("name"))
+    if provider == "Gupy":
+        company = text(raw.get("careerPageName"), 150)
+        city, state = text(raw.get("city")), text(raw.get("state"))
+        modality = {"remote": "Remoto", "hybrid": "Híbrido", "on-site": "Presencial"}.get(raw.get("workplaceType"))
+        # The public search does not return country; unlocated roles do not establish Brazil eligibility.
+        if normalized(state).replace(" ", "-") not in BRAZILIAN_STATES or raw.get("type") == "vacancy_type_talent_pool":
+            return None
+        url = str(raw.get("jobUrl") or "")[:2000]
+        parsed = listing_url(url)
+        if not parsed.hostname.endswith(".gupy.io") or not parsed.path.startswith(("/job/", "/jobs/")):
+            return None
+        published, expires = job_dates(raw.get("publishedDate"), raw.get("applicationDeadline"))
+        area = brazilian_area_for(title)
+    else:
+        location = raw.get("location") or {}
+        employer = raw.get("company") or {}
+        if str(location.get("country", "")).lower() != "br" or str(employer.get("identifier", "")).lower() != board.lower():
+            return None
+        company = text(employer.get("name"), 150)
+        city, state = text(location.get("city")), text(location.get("region"))
+        modality = ("Remoto" if location.get("remote") is True else "Híbrido" if location.get("hybrid") is True
+                    else "Presencial" if location.get("remote") is False and location.get("hybrid") is False else None)
+        url = f"https://jobs.smartrecruiters.com/{board}/{job_id}"
+        if re.search(r"banco de talento|talent pool", normalized(title)):
+            return None
+        published, expires = job_dates(raw.get("releasedDate"), None)
+        area = brazilian_area_for(title, (raw.get("function") or {}).get("id"))
+    if not company or not title or not modality or "metalfrio" in normalized(f"{company} {title} {url}"):
+        return None
+    location = ", ".join(part for part in (city, state, "Brasil") if part)
+    return feed_job(provider, job_id, company, title, url, location, modality, area, published, expires,
+                    f"Vaga do catálogo público de {provider}. Confira requisitos e disponibilidade no anúncio original.")
+
+
 def normalize_job(source, raw, *, catalog=False):
     if not isinstance(raw, dict):
         return None
@@ -72,10 +180,13 @@ def normalize_job(source, raw, *, catalog=False):
     title = text(raw.get("title" if remotive else "jobTitle"))
     location = text(raw.get("candidate_required_location" if remotive else "jobGeo"), 280)
     url = str(raw.get("url") or "")[:2000]
-    parsed = urlsplit(url)
     source_host = "remotive.com" if remotive else "jobicy.com"
     # Only provider listing links, never credentials, scripts or arbitrary hosts.
-    if parsed.scheme != "https" or parsed.hostname != source_host or parsed.username or parsed.password:
+    try:
+        parsed = listing_url(url)
+    except ValueError:
+        return None
+    if parsed.hostname != source_host:
         return None
     if "metalfrio" in normalized(" ".join((company, title, url))):
         return None
@@ -90,41 +201,34 @@ def normalize_job(source, raw, *, catalog=False):
         return None
     if not catalog and not remotive and any(level in {"senior", "director"} for level in levels if isinstance(level, str)):
         return None
-    published = str(raw.get("publication_date" if remotive else "pubDate") or "")[:10]
-    expires = str(raw.get("expiryDate") or "")[:10]
-    today = datetime.now(timezone.utc).date().isoformat()
     try:
-        published = datetime.fromisoformat(published).date().isoformat() if published else ""
-        expires = datetime.fromisoformat(expires).date().isoformat() if expires else ""
+        published, expires = job_dates(raw.get("publication_date" if remotive else "pubDate"), raw.get("expiryDate"))
     except ValueError:
         return None
-    if expires and expires < today:
-        return None
-    return {
-        "id": f"feed-{source.lower()}-{text(raw['id'], 60)}", "company": company, "title": title,
-        "url": url, "location": f"Remoto · {location}", "modalities": ["Remoto"],
-        "area": area, "status": "Nova", "notes": "", "message": "", "skills": [],
-        "appliedAt": "", "updatedAt": "", "publishedOn": published, "deadline": expires,
-        "verifiedOn": "", "publicationNote": f"Publicação informada por {source}",
-        "featured": False, "source": source,
-        "fit": f"Encontrada na API pública {source}. Confira idioma, nível, elegibilidade no Brasil e disponibilidade no anúncio; não é uma verificação manual." + (" Catálogo geral, sem seleção por perfil." if catalog else ""),
-    }
+    return feed_job(source, text(raw["id"], 60), company, title, url, f"Remoto · {location}", "Remoto",
+                    area, published, expires,
+                    f"Encontrada na API pública {source}. Confira idioma, nível, elegibilidade no Brasil e disponibilidade no anúncio; não é uma verificação manual."
+                    + (" Catálogo geral, sem seleção por perfil." if catalog else ""))
 
 
 def fetch_source(source):
-    request = Request(SOURCES[source], headers={"Accept": "application/json", "User-Agent": "ProximoPasso/1.0 (personal job dashboard)"})
+    brazilian = source in CATALOG_SOURCES
+    url = CATALOG_SOURCES[source] if brazilian else SOURCES[source]
+    request = Request(url, headers={"Accept": "application/json", "User-Agent": "ProximoPasso/1.0 (job dashboard)"})
     with urlopen(request, timeout=10) as response:
         raw = response.read(MAX_BYTES + 1)
     if len(raw) > MAX_BYTES:
         raise ValueError("Feed excede o limite")
     payload = json.loads(raw)
-    if not isinstance(payload, dict) or not isinstance(payload.get("jobs"), list):
+    rows_key = "data" if source.startswith("Gupy · ") else "content" if brazilian else "jobs"
+    limit = {"data": 50, "content": 100, "jobs": 250}[rows_key]
+    if not isinstance(payload, dict) or not isinstance(payload.get(rows_key), list):
         raise ValueError("Feed inválido")
     jobs = []
-    for item in payload["jobs"][:250]:
+    for item in payload[rows_key][:limit]:
         try:
-            job = normalize_job(source, item, catalog=True)
-            profile_eligible = normalize_job(source, item) is not None if job else False
+            job = normalize_brazilian_job(source, item) if brazilian else normalize_job(source, item, catalog=True)
+            profile_eligible = bool(job and not brazilian and normalize_job(source, item))
         except (ValueError, TypeError, AttributeError):
             job = None  # An invalid row must not discard other results.
         if job:
@@ -154,11 +258,14 @@ def source_result(source):
 
 
 def discover_jobs(*, catalog=False):
-    with ThreadPoolExecutor(max_workers=2) as pool:
-        results = list(pool.map(source_result, SOURCES))
+    sources = (*SOURCES, *CATALOG_SOURCES) if catalog else tuple(SOURCES)
+    with ThreadPoolExecutor(max_workers=len(sources)) as pool:
+        results = list(pool.map(source_result, sources))
     jobs = [{k: v for k, v in job.items() if k != "_profileEligible"}
             for result in results for job in result["jobs"]
             if catalog or job.get("_profileEligible", True)]
+    if catalog:
+        jobs = list({job["id"]: job for job in jobs}.values())
     return {
         "jobs": jobs, "sources": [{k: v for k, v in result.items() if k != "jobs"} for result in results],
         "checkedAt": min((r["checkedAt"] for r in results if r["ok"]), default=datetime.now(timezone.utc).isoformat()),
