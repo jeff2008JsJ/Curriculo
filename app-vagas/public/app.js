@@ -16,7 +16,7 @@ const filters = {query:'', modality:'Todas', status:'Todos', area:'Todas', view:
 $('#area-filter').innerHTML='<option value="Todas">Todas as áreas</option>'+AREAS.map(area=>`<option>${escape(area)}</option>`).join('');
 $('#job-form [name="area"]').innerHTML=AREAS.map(area=>`<option>${escape(area)}</option>`).join('');
 $('#job-form').noValidate=true;
-document.querySelectorAll('a[href="./curriculo.pdf"]').forEach(link=>link.download='Curriculo_Jerfferson_de_Carvalho_Santos.pdf');
+document.querySelectorAll('a[href="/curriculo.pdf"]').forEach(link=>link.download='Curriculo_Jerfferson_de_Carvalho_Santos.pdf');
 const mobileHelp=$('#help-button').cloneNode(true);mobileHelp.id='mobile-help';mobileHelp.textContent='Como usar o painel';$('.topbar').append(mobileHelp);
 
 function notify(message, {undo}={}) {
