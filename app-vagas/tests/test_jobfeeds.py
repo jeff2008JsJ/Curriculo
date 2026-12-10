@@ -312,6 +312,26 @@ class BrazilianCatalogTest(unittest.TestCase):
                 self.assertIs(jobfeeds.normalize_brazilian_job(GUPY_SOURCE, {**GUPY_ROW, **change})["pcd"], False)
         self.assertIs(jobfeeds.normalize_brazilian_job(SMART_SOURCE, {**SMART_ROW, "name": "Conferente - PCD"})["pcd"], True)
 
+    def test_pcd_title_distinguishes_candidates_from_service_recipients(self):
+        for title in (
+            "Cuidador de Pessoas com Deficiência",
+            "Professor de educação especial para pessoas com deficiência",
+            "Acompanhante de pessoa com deficiência",
+            "Auxiliar para atendimento a pessoas com deficiência",
+        ):
+            with self.subTest(title=title):
+                self.assertFalse(jobfeeds.pcd_listing(title))
+        for title in (
+            "Cuidador de Pessoas com Deficiência (PcD)",
+            "Professor de educação especial - vaga exclusiva para pessoas com deficiência",
+            "Vaga afirmativa para pessoas com deficiência: Professor de educação especial",
+            "Auxiliar para pessoas com deficiência",
+        ):
+            with self.subTest(title=title):
+                self.assertTrue(jobfeeds.pcd_listing(title))
+        self.assertTrue(jobfeeds.pcd_listing("Cuidador de Pessoas com Deficiência",
+                                             "Esta vaga é aberta para pessoas com deficiência."))
+
     def test_pandape_day_and_month_dates_follow_the_board_across_years(self):
         latest = date(2027, 1, 8)
         parsed = []

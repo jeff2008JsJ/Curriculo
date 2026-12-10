@@ -157,8 +157,14 @@ def job_dates(published, expires, *, ignore_epoch=False):
     return published, expires
 
 
-PCD_AUDIENCE = r"\b(?:pcds?|pesso(?:a|as) com deficiencia)\b"
+PCD_ACRONYM = r"\bpcds?\b"
+PCD_PEOPLE = r"\bpessoas? com deficiencia\b"
+PCD_AUDIENCE = rf"(?:{PCD_ACRONYM}|{PCD_PEOPLE})"
 PCD_TITLE_EXCLUSION = re.compile(r"\b(?:exceto|nao (?:destinad[ao]s?|abert[ao]s?|indicad[ao]s?) (?:a|para))\s+" + PCD_AUDIENCE)
+PCD_SERVICE = re.compile(
+    r"\b(?:cuidador(?:a|es|as)?|atendimentos?|acompanhantes?|professor(?:a|es|as)?)\b[^|():;–—]*"
+    r"\b(?:a|de|para)\s+" + PCD_PEOPLE
+)
 PCD_DESCRIPTION = re.compile(
     r"\b(?:vagas?|oportunidades?)\s+(?:(?:e|sao|esta|estao|tambem)\s+)*"
     r"(?:afirmativa|exclusiva|reservada|destinada|aberta)s?"
@@ -169,7 +175,10 @@ PCD_DESCRIPTION = re.compile(
 def pcd_listing(title, description="", *, marked=False):
     title = normalized(title)
     return marked or bool(
-        (re.search(PCD_AUDIENCE, title) and not PCD_TITLE_EXCLUSION.search(title))
+        (not PCD_TITLE_EXCLUSION.search(title) and (
+            re.search(PCD_ACRONYM, title) or PCD_DESCRIPTION.search(title)
+            or (re.search(PCD_PEOPLE, title) and not PCD_SERVICE.search(title))
+        ))
         or PCD_DESCRIPTION.search(normalized(text(description, 20_000)))
     )
 
