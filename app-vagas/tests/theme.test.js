@@ -113,3 +113,12 @@ test("custom accent and button text meet WCAG AA on both base palettes", () => {
     }
   }
 });
+
+test("the destructive action uses a WCAG AA color pair on both base palettes", () => {
+  const palettes = [...css.matchAll(/:root[^{}]*\{([^{}]+)\}/g)].slice(0, 2);
+  for (const [, palette] of palettes) {
+    const background = palette.match(/--red: (#[\da-f]+)/)[1];
+    const text = palette.match(/--red-fg: (#[\da-f]+)/)[1];
+    assert.ok(contrast(text, background) >= 4.5);
+  }
+});
