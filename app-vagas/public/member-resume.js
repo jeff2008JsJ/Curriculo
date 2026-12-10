@@ -26,7 +26,7 @@ export function createMemberResume(root) {
   const output=result.querySelector('textarea');
   let username=null, job=null, saved=null, remaining=null, limit=null, busy=false, version=0;
   const request=(path,body,owner)=>accountRequest(path,body,{account:owner,timeout:65000});
-  const dirty=()=>Boolean(fields.pdf.files.length)||fields.text.value.trim()!==saved?.text;
+  const dirty=()=>Boolean(fields.pdf.files.length)||fields.text.value.trim()!==(saved?.text??'');
   function render(){
     const locked=busy||!saved;
     close.disabled=busy;fields.text.disabled=locked;fields.pdf.disabled=locked;
@@ -58,8 +58,19 @@ export function createMemberResume(root) {
       if(current===version){busy=false;render();}
     }
   }
-  close.addEventListener('click',()=>root.close());
-  root.addEventListener('cancel',event=>{if(busy)event.preventDefault();});
+  async function closeResume(){
+    if(busy)return;
+    const current=version;
+    const filledProfile=[...new FormData(profile).values()].some(value=>value.trim());
+    if((dirty()||filledProfile)&&!await confirmAction({
+      title:'Fechar sem salvar?',
+      message:'Os dados do formulário e as edições não salvas serão descartados. Uma tentativa de IA já usada não será devolvida.',
+      action:'Descartar e fechar',
+    }))return;
+    if(current===version&&root.open)root.close();
+  }
+  close.addEventListener('click',closeResume);
+  root.addEventListener('cancel',event=>{event.preventDefault();closeResume();});
   form.addEventListener('input',render);
   profile.addEventListener('submit',async event=>{
     event.preventDefault();
