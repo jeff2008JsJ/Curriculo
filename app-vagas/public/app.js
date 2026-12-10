@@ -167,7 +167,7 @@ $('#job-list').addEventListener('click', async event => {
   if(button.dataset.action==='message')openMessage(job);
   if(button.dataset.action==='resume')openResume(job);
   if(button.dataset.action==='delete'){
-    if(!await confirmAction({title:'Excluir esta vaga?',message:`A vaga “${job.title}” da ${job.company} e seu histórico serão removidos deste navegador. Exporte um backup antes se quiser guardar uma cópia.`,action:'Excluir vaga'}))return;
+    if(!await confirmAction({title:'Excluir esta vaga?',message:`A vaga “${job.title}” da ${job.company} e seu histórico serão removidos deste aparelho e dos outros quando a nuvem estiver ativa. Exporte um backup antes se quiser guardar uma cópia.`,action:'Excluir vaga'}))return;
     const current=jobs.find(j=>j.id===job.id);
     if(!current || current.updatedAt!==job.updatedAt){notify('Esta vaga mudou em outra aba. Confira a versão atual antes de excluir.');return;}
     const dismissed=[...new Set([...dismissedFeedKeys,...feedKeys(job)])];
