@@ -32,11 +32,15 @@ export function validateAccountFields(values, mode) {
   return errors;
 }
 
-export async function accountRequest(path, body, {fetcher = fetch, timeout = 25000, account} = {}) {
+export async function accountRequest(path, body, {fetcher = fetch, timeout = 25000, account, pdf = false} = {}) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeout);
   try {
     const response = await fetcher(path, {method:body ? 'POST' : 'GET', headers:{'X-Requested-With':'ProximoPasso', ...(body ? {'Content-Type':'application/json'} : {}), ...(account ? {'X-Account':account} : {})}, cache:'no-store', signal:controller.signal, ...(body ? {body:JSON.stringify(body)} : {})});
+    if (pdf && response.ok) {
+      if (response.headers.get('Content-Type') !== 'application/pdf') throw new Error('O servidor não retornou um PDF.');
+      return await response.blob();
+    }
     let data;
     try { data = await response.json(); }
     catch { throw new Error('O serviço de contas não respondeu como esperado. Tente novamente em instantes.'); }

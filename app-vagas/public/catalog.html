@@ -59,11 +59,31 @@
   <dialog id="member-resume-dialog" aria-labelledby="member-resume-title">
     <div class="modal-heading"><h2 id="member-resume-title">Meu currículo</h2><button id="close-member-resume" class="icon-button" type="button" aria-label="Fechar">×</button></div>
     <p id="member-resume-quota" role="status"></p>
+    <details id="member-resume-builder">
+      <summary>Montar com IA</summary>
+      <form id="member-profile-form">
+        <fieldset id="member-profile-fields" disabled>
+          <legend>Conte um pouco sobre seu perfil</legend>
+          <p>Informe seu objetivo e preencha pelo menos um campo profissional. O objetivo e os campos profissionais são enviados ao Google Gemini para organizar o rascunho. Nome, cidade e contato são incluídos no currículo sem serem enviados à IA.</p>
+          <label>Nome completo<input name="name" required maxlength="100" autocomplete="name"></label>
+          <label>Objetivo ou cargo desejado<input name="role" required maxlength="150" placeholder="Ex.: Assistente administrativo"></label>
+          <label>Cidade (opcional)<input name="city" maxlength="100" autocomplete="address-level2"></label>
+          <label>Contato (opcional)<input name="contact" maxlength="300" placeholder="E-mail, telefone ou LinkedIn"></label>
+          <label>Experiências<textarea name="experience" rows="3" maxlength="2500" placeholder="Cargo, empresa, período e atividades que realizou"></textarea></label>
+          <label>Formação<textarea name="education" rows="2" maxlength="1500"></textarea></label>
+          <label>Habilidades<textarea name="skills" rows="2" maxlength="1200"></textarea></label>
+          <label>Cursos e idiomas<textarea name="courses" rows="2" maxlength="1500"></textarea></label>
+          <button id="draft-member-resume" class="button primary" type="submit">Gerar rascunho</button>
+        </fieldset>
+      </form>
+    </details>
+    <p id="member-resume-status" role="status"></p>
     <form id="member-resume-form">
       <label>Cole ou edite seu currículo<textarea name="text" rows="5" maxlength="24000" autocomplete="off"></textarea></label>
       <label>Ou envie um PDF<input type="file" name="pdf" accept=".pdf,application/pdf" aria-describedby="member-pdf-help"></label>
       <p id="member-pdf-help">Até 2 MB e 12 páginas com texto, sem senha. Se selecionar um PDF, ele substitui o texto. Para PDF digitalizado, cole o texto.</p>
       <button class="button secondary" type="submit" disabled>Salvar meu currículo</button>
+      <button id="download-member-resume" class="button secondary" type="button" disabled>Baixar PDF</button>
     </form>
     <section id="member-resume-job" hidden>
       <h3 id="member-resume-target"></h3>
@@ -71,7 +91,6 @@
       <p>Ao adaptar, o texto do currículo salvo e os dados da vaga são enviados ao Google Gemini. Revise o resultado antes de usar.</p>
       <button id="adapt-member-resume" class="button primary" type="button" disabled>Adaptar currículo com IA</button>
     </section>
-    <p id="member-resume-status" role="status"></p>
     <label id="member-resume-result" hidden>Currículo adaptado (selecione para copiar)<textarea rows="8" readonly></textarea></label>
   </dialog>
   <div id="toast" role="status" aria-live="polite" hidden></div>
