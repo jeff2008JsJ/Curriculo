@@ -69,6 +69,8 @@ def request(method, path, payload=None):
 try:
     password = os.environ.pop("APP_PASSWORD")
     try:
+        for path in ("/theme.js", "/theme.css"):
+            assert request("GET", path)[0] == 200
         with patch("resume.urllib.request.urlopen") as provider:
             for method, path, payload in (("GET", "/painel", None), ("HEAD", "/seed.js", None), ("POST", "/api/resume", {"job": {"company": "Exemplo", "title": "Analista de Dados"}})):
                 assert request(method, path, payload)[0] == 503
