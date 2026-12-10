@@ -85,7 +85,8 @@ def brazilian_area_for(title, function=""):
     value = normalized(title)
     if re.search(r"\b(desenvolvedor(?:a|es|as)?|programador(?:a|es|as)?|engenheir[oa] de software|(?:software )?developer|software engineer)\b", value):
         return "Desenvolvimento"
-    if area_for(title) == "Dados e BI":
+    role = re.sub(r"\b(data[ -]?cent(?:er|re)s?|centros? de dados)\b", " ", value)
+    if area_for(role) == "Dados e BI":
         return "Dados e BI"
     for pattern, area in (
         (r"\b(financ\w*|cobranca|faturamento|tesouraria|contas a (pagar|receber)|controladoria|fiscal)\b", "Finanças e Administração"),
@@ -95,7 +96,7 @@ def brazilian_area_for(title, function=""):
     ):
         if re.search(pattern, value):
             return area
-    area = catalog_area_for(title)
+    area = catalog_area_for(role)
     if area != "Outras áreas":
         return area
     return {
