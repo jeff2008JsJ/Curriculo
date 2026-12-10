@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {SEED_JOBS} from '../public/seed.js';
 import {STORAGE_KEY,validateJobs} from '../public/store.js';
 import {CATALOG_CACHE_KEY,FEED_CACHE_KEY,mergeFeedJobs,requestFeeds} from '../public/feeds.js';
-import {VISITOR_KEY,REMOTE_LOCATION,catalogLocationOptions,filterCatalogJobs,memberKey,loadVisitorJobs,saveVisitorJobs,trackVisitorJob} from '../public/catalog-state.js';
+import {VISITOR_KEY,REMOTE_LOCATION,catalogLocationOptions,filterCatalogJobs,externalJobSearchLinks,memberKey,loadVisitorJobs,saveVisitorJobs,trackVisitorJob} from '../public/catalog-state.js';
 import {createSync,recordChanges,mergeStates} from '../public/sync.js';
 const storage=()=>{const values=new Map();return {getItem:key=>values.get(key)??null,setItem:(key,value)=>values.set(key,value)};};
 const jobAt=(location,fields={})=>({...SEED_JOBS[0],location,modalities:['Presencial'],title:'Auxiliar de Logística',area:'Logística/Operações',...fields});
@@ -64,6 +64,54 @@ test('same-company catalog roles in different cities remain visible without repe
   const repeated={...rows[0],id:'feed-gupy-99',url:rows[0].url+'?utm_source=portal'};
   const {jobs}=mergeFeedJobs([], [...rows,repeated],[],{catalog:true});
   assert.deepEqual(jobs.map(job=>job.location),rows.map(job=>job.location));
+});
+
+test('publication windows use feed timestamps, retain day-only listings outside the hour filter, and compose with search',()=>{
+  const now=Date.parse('2026-03-31T15:00:00Z');
+  const rows=[
+    jobAt('Campinas, SP, Brasil',{publishedAt:'2026-03-31T14:00:00Z',publishedOn:'2026-03-31'}),
+    jobAt('Campinas, SP, Brasil',{publishedAt:'2026-03-31T13:59:59Z',publishedOn:'2026-03-31'}),
+    jobAt('Fortaleza, CE, Brasil',{publishedAt:'2026-03-31T14:50:00Z',publishedOn:'2026-03-31'}),
+    jobAt('',{publishedAt:'2026-03-30T14:59:59Z',publishedOn:'2026-03-30'}),
+    jobAt('',{publishedOn:'2026-03-24'}),
+    jobAt('',{publishedAt:'2026-02-28T15:00:00Z',publishedOn:'2026-02-28'}),
+    jobAt('',{publishedAt:'2026-02-28T14:59:59Z',publishedOn:'2026-02-28'}),
+    jobAt('',{publishedOn:''}),
+    jobAt('',{publishedOn:'2026-03-31'}),
+    jobAt('',{publishedAt:'2026-03-31T15:00:01Z',publishedOn:'2026-03-31'}),
+  ];
+  const filter=(period,options)=>filterCatalogJobs(rows,{period,...options},now);
+  assert.deepEqual(filter(''),rows);
+  assert.deepEqual(filter('hour',{uf:'SP',city:'campinas',query:'auxiliar'}),[rows[0]]);
+  assert.deepEqual(filter('day'),[rows[0],rows[1],rows[2],rows[8]]);
+  assert.deepEqual(filter('week'),[...rows.slice(0,5),rows[8]]);
+  assert.deepEqual(filter('month'),[...rows.slice(0,6),rows[8]]);
+});
+
+test('catalog imports time of publication without changing personal records or date-only fields',()=>{
+  const row={...SEED_JOBS[0],id:'feed-gupy-17',source:'Gupy',url:'https://empresa.gupy.io/job/abc',publishedAt:'2026-12-09T10:00:00.000+00:00'};
+  const [job]=mergeFeedJobs([],[row],[],{catalog:true}).jobs;
+  assert.equal(job.publishedAt,row.publishedAt);
+  assert.equal(job.publishedOn,row.publishedOn);
+  assert.equal(mergeFeedJobs([],[row]).jobs[0].publishedAt,undefined);
+  assert.equal(trackVisitorJob([],job)[0].publishedAt,undefined);
+});
+
+test('portal shortcuts carry compatible search, city, modality and date parameters',()=>{
+  const links=externalJobSearchLinks({query:'Logística & Estoque',uf:'SP',cityLabel:'São Paulo',modality:'Híbrido',period:'week'});
+  assert.equal(links.catho,'https://www.catho.com.br/vagas/logistica-estoque-hibrido/sao-paulo/');
+  const infoJobs=new URL(links.infojobs);
+  assert.equal(infoJobs.pathname,'/vagas-de-emprego-logistica+estoque-em-sao-paulo,-sp.aspx');
+  assert.deepEqual(Object.fromEntries(infoJobs.searchParams),{idw:'3',Antiguedad:'3'});
+  const indeed=new URL(links.indeed);
+  assert.deepEqual(Object.fromEntries(indeed.searchParams),{q:'Logística & Estoque',l:'São Paulo, SP',sc:'0kf:attr(PAXZC);',fromage:'7'});
+
+  const remote=externalJobSearchLinks({uf:REMOTE_LOCATION,period:'hour'});
+  assert.equal(remote.catho,'https://www.catho.com.br/vagas/home-office/');
+  assert.deepEqual(Object.fromEntries(new URL(remote.infojobs).searchParams),{idw:'2'});
+  assert.deepEqual(Object.fromEntries(new URL(remote.indeed).searchParams),{sc:'0kf:attr(DSQF7);'});
+  assert.equal(new URL(externalJobSearchLinks({period:'month'}).infojobs).searchParams.get('Antiguedad'),'5');
+  assert.equal(new URL(externalJobSearchLinks({period:'day'}).indeed).searchParams.get('fromage'),'1');
 });
 
 test('catalog filters can reach jobs past the saved-list limit',()=>{
@@ -144,6 +192,7 @@ test('general catalogue cache and endpoint never reuse profile data or send owne
   const disk=storage(),now=Date.now();disk.setItem(FEED_CACHE_KEY,JSON.stringify({savedAt:now,data:{jobs:SEED_JOBS,sources:[{ok:true}]}}));
   disk.setItem('proximo-passo.catalog.feeds.v2',JSON.stringify({savedAt:now,data:{jobs:SEED_JOBS,sources:[{ok:true}]}}));
   disk.setItem('proximo-passo.catalog.feeds.v3',JSON.stringify({savedAt:now,data:{jobs:SEED_JOBS,sources:[{ok:true}]}}));
+  disk.setItem('proximo-passo.catalog.feeds.v4',JSON.stringify({savedAt:now,data:{jobs:SEED_JOBS,sources:[{ok:true}]}}));
   let calls=0;
   const general={jobs:[],sources:[{name:'Remotive',ok:true}],checkedAt:new Date(now).toISOString()};
   const fetcher=async(url,options)=>{calls++;assert.equal(url,'/api/catalog');assert.equal(options.credentials,'omit');return {ok:true,json:async()=>general};};

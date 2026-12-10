@@ -47,13 +47,75 @@ export function catalogLocationOptions(jobs, selectedUF='') {
   return {ufs,cities:[...cities].map(([value,label])=>({value,label})).sort((a,b)=>a.label.localeCompare(b.label,'pt-BR'))};
 }
 
-export function filterCatalogJobs(jobs,{uf='',city='',...filters}={}) {
+const HOUR=60*60*1000;
+const publicationWindows={hour:HOUR,day:24*HOUR,week:7*24*HOUR};
+const brazilianDate=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'});
+
+function publicationCutoff(period,now) {
+  if(period!=='month')return Object.hasOwn(publicationWindows,period)?now-publicationWindows[period]:null;
+  const date=new Date(now),day=date.getUTCDate();
+  date.setUTCDate(1);
+  date.setUTCMonth(date.getUTCMonth()-1);
+  const lastDay=new Date(Date.UTC(date.getUTCFullYear(),date.getUTCMonth()+1,0)).getUTCDate();
+  date.setUTCDate(Math.min(day,lastDay));
+  return date.getTime();
+}
+
+export function filterCatalogJobs(jobs,{uf='',city='',period='',...filters}={},now=Date.now()) {
+  const cutoff=publicationCutoff(period,now);
+  const cutoffDate=cutoff===null?'':brazilianDate.format(cutoff);
+  const today=cutoff===null?'':brazilianDate.format(now);
   return filterJobs(jobs,filters).filter(job=>{
+    if(cutoff!==null){
+      const timestamp=Date.parse(job.publishedAt);
+      if(Number.isFinite(timestamp)){
+        if(timestamp<cutoff || timestamp>now)return false;
+      }else if(period==='hour' || !job.publishedOn || job.publishedOn<cutoffDate || job.publishedOn>today){
+        return false;
+      }
+    }
     if(!uf)return true;
     if(uf===REMOTE_LOCATION)return job.modalities.includes('Remoto');
     const location=brazilianLocation(job.location);
     return location.uf===uf && (!city || normalizeLocation(location.city)===city);
   });
+}
+
+const slug=value=>normalizeLocation(value).replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
+const keywords=(...parts)=>parts.filter(Boolean).join(' ').trim();
+
+export function externalJobSearchLinks({query='',area='Todas',modality='Todas',uf='',cityLabel='',period=''}={}) {
+  const terms=query.trim() || (area==='Todas'?'':area);
+  const state=STATES[uf]||'';
+  const mode=uf===REMOTE_LOCATION?'Remoto':modality;
+  const modeKeyword={Remoto:'home office',Híbrido:'híbrido',Presencial:'presencial'}[mode]||'';
+  const cathoTerms=slug(keywords(terms,modeKeyword));
+  const cathoPlace=slug(cityLabel || (state?uf:''));
+  const cathoPath=[cathoTerms,cathoPlace].filter(Boolean).join('/');
+
+  const infoJobsTerms=slug(terms).replace(/-/g,'+');
+  const infoJobsPlace=cityLabel && state?`${slug(cityLabel.replace(/\bde\s+/gi,'')).replace(/-+/g,'-')},-${uf.toLowerCase()}`:slug(state);
+  const infoJobsPath=infoJobsTerms?`vagas-de-emprego-${infoJobsTerms}`:'empregos';
+  const infoJobs=new URL(`https://www.infojobs.com.br/${infoJobsPath}${infoJobsPlace?`-em-${infoJobsPlace}`:''}.aspx`);
+  const infoJobsMode={Presencial:'1',Remoto:'2',Híbrido:'3'}[mode];
+  if(infoJobsMode)infoJobs.searchParams.set('idw',infoJobsMode);
+  const infoJobsPeriod={day:'1',week:'3',month:'5'}[period];
+  if(infoJobsPeriod)infoJobs.searchParams.set('Antiguedad',infoJobsPeriod);
+
+  const indeed=new URL('https://br.indeed.com/jobs');
+  const indeedMode={Remoto:'DSQF7',Híbrido:'PAXZC'}[mode];
+  const indeedTerms=keywords(terms,mode==='Presencial'?modeKeyword:'');
+  if(indeedTerms)indeed.searchParams.set('q',indeedTerms);
+  if(state)indeed.searchParams.set('l',cityLabel?`${cityLabel}, ${uf}`:state);
+  if(indeedMode)indeed.searchParams.set('sc',`0kf:attr(${indeedMode});`);
+  const indeedPeriod={day:'1',week:'7'}[period];
+  if(indeedPeriod)indeed.searchParams.set('fromage',indeedPeriod);
+
+  return {
+    catho:`https://www.catho.com.br/vagas/${cathoPath?cathoPath+'/':''}`,
+    infojobs:infoJobs.href,
+    indeed:indeed.href,
+  };
 }
 
 // Never read the owner's localStorage key or call the private cloud API here.

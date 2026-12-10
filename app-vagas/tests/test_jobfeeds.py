@@ -61,6 +61,7 @@ class FeedTest(unittest.TestCase):
     def test_general_catalogue_accepts_other_areas_and_levels_without_broadening_personal_selection(self):
         row = {**RAW, "title": "Platform Engineer", "category": "Software Development"}
         self.assertEqual(jobfeeds.normalize_job("Remotive", row, catalog=True)["area"], "Desenvolvimento")
+
         self.assertIsNone(jobfeeds.normalize_job("Remotive", row))
         self.assertEqual(jobfeeds.catalog_area_for("UX Designer", "Software Development"), "Design")
         for title, area in (("Senior Marketing Manager", "Marketing e Comunicação"), ("Account Executive", "Vendas e Comercial"), ("Customer Support", "Atendimento e Suporte"), ("UX Designer", "Design"), ("Accountant", "Finanças e Administração"), ("Talent Recruiter", "Recursos Humanos"), ("Research Scientist", "Outras áreas")):
@@ -69,6 +70,16 @@ class FeedTest(unittest.TestCase):
             self.assertEqual(jobfeeds.normalize_job("Remotive", row, catalog=True)["area"], area)
         for change in ({"candidate_required_location": "USA"}, {"expiryDate": "2000-01-01", "url": "javascript:alert(1)"}):
             self.assertIsNone(jobfeeds.normalize_job("Remotive", {**RAW, **change}, catalog=True))
+
+    def test_catalog_keeps_timestamp_without_changing_publication_day(self):
+        gupy = jobfeeds.normalize_brazilian_job(GUPY_SOURCE, {**GUPY_ROW, "publishedDate": "2026-12-09T23:50:00-03:00"})
+        self.assertEqual(gupy["publishedOn"], "2026-12-09")
+        self.assertEqual(gupy["publishedAt"], "2026-12-10T02:50:00.000+00:00")
+        smart = jobfeeds.normalize_brazilian_job(SMART_SOURCE, SMART_ROW)
+        self.assertEqual(smart["publishedAt"], "2026-12-10T12:01:59.918+00:00")
+        self.assertNotIn("publishedAt", jobfeeds.normalize_brazilian_job(GUPY_SOURCE, {**GUPY_ROW, "publishedDate": "2026-12-09"}))
+        self.assertNotIn("publishedAt", jobfeeds.normalize_job("Remotive", RAW))
+        self.assertEqual(jobfeeds.normalize_job("Remotive", RAW, catalog=True)["publishedAt"], "2026-12-09T10:00:00.000+00:00")
 
     @patch("jobfeeds.CATALOG_SOURCES", {})
     def test_profile_and_catalogue_share_one_upstream_cache_and_hide_internal_classification(self):

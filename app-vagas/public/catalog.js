@@ -1,6 +1,6 @@
 import {AREAS, MODALITIES, STATUSES, safeUrl, serializeJobs, canApplyToJob} from './store.js';
 import {mergeFeedJobs, requestFeeds} from './feeds.js';
-import {VISITOR_KEY, REMOTE_LOCATION, catalogLocationOptions, filterCatalogJobs, memberKey, loadVisitorState, saveVisitorJobs, trackVisitorJob} from './catalog-state.js';
+import {VISITOR_KEY, REMOTE_LOCATION, catalogLocationOptions, filterCatalogJobs, externalJobSearchLinks, memberKey, loadVisitorState, saveVisitorJobs, trackVisitorJob} from './catalog-state.js';
 import {recordChanges, createSync} from './sync.js';
 import {confirmAction} from './ui.js';
 import {validateAccountFields, suggestUsername, accountRequest} from './account-form.js';
@@ -12,7 +12,7 @@ const escape=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&
 const ACCOUNT_EVENT='proximo-passo.account.changed';
 const accountKey=value=>value?.key??value?.username;
 const deleteDialog=$('#delete-account-dialog');
-const defaultFilters={query:'',area:'Todas',modality:'Todas',uf:'',city:'',status:'Todos'};
+const defaultFilters={query:'',area:'Todas',modality:'Todas',uf:'',city:'',period:'',status:'Todos'};
 const filters={...defaultFilters};
 let catalog=[], state={jobs:[],dismissedFeedKeys:[]}, account=null, key=VISITOR_KEY, writable=true;
 let view='explore', refreshing=false, cloud=null, epoch=0, timer, accountBusy=false;
@@ -51,16 +51,25 @@ function renderLocationFilters(jobs) {
   city.replaceChildren(new Option(placeholder,''),...cities.map(({value,label})=>new Option(label,value)));
   city.value=filters.city;
 }
+function renderExternalSearch() {
+  const nav=$('#external-search');
+  nav.hidden=view==='saved';
+  if(nav.hidden)return;
+  const cityLabel=filters.city?$('#city-filter').selectedOptions[0].text:'';
+  const links=externalJobSearchLinks({...filters,cityLabel});
+  for(const link of nav.querySelectorAll('[data-portal]'))link.href=links[link.dataset.portal];
+}
 function render() {
   $('#catalog-count').textContent=catalog.length;$('#saved-count').textContent=state.jobs.length;
   const jobs=view==='saved'?state.jobs:catalog;
   renderLocationFilters(jobs);
+  renderExternalSearch();
   const visible=filterCatalogJobs(jobs,{...filters,status:view==='saved'?filters.status:'Todos'});
   visible.sort((a,b)=>$('#sort').value==='company'?a.company.localeCompare(b.company,'pt-BR'):(b.publishedOn||'').localeCompare(a.publishedOn||''));
   $('#catalog-list').innerHTML=visible.map(card).join('');
   $('#list-heading').textContent=view==='saved'?'Minhas vagas':'Explore oportunidades';
   $('#list-eyebrow').textContent=view==='saved'?(account?`ESPAÇO DE ${account.name.toLocaleUpperCase('pt-BR')}`:'SEU ACOMPANHAMENTO NESTE NAVEGADOR'):'UM MUNDO DE POSSIBILIDADES';
-  $('#status-field').hidden=view!=='saved';$('#export-saved').hidden=view!=='saved';
+  $('#publication-field').hidden=view==='saved';$('#status-field').hidden=view!=='saved';$('#export-saved').hidden=view!=='saved';
   $('#result-count').textContent=`${visible.length} ${visible.length===1?'vaga encontrada':'vagas encontradas'}`;
   $('#clear-filters').hidden=Object.keys(filters).every(key=>filters[key]===defaultFilters[key]);
   $('#empty-state').hidden=visible.length>0;
@@ -75,6 +84,7 @@ $('#area-filter').addEventListener('change',event=>{filters.area=event.target.va
 $('#modality-filter').addEventListener('change',event=>{filters.modality=event.target.value;render();});
 $('#uf-filter').addEventListener('change',event=>{filters.uf=event.target.value;filters.city='';render();});
 $('#city-filter').addEventListener('change',event=>{filters.city=event.target.value;render();});
+$('#publication-filter').addEventListener('change',event=>{filters.period=event.target.value;render();});
 $('#status-filter').addEventListener('change',event=>{filters.status=event.target.value;render();});
 $('#sort').addEventListener('change',render);
 function clearFilters(){
@@ -82,6 +92,7 @@ function clearFilters(){
   $('#search').value=filters.query;
   $('#area-filter').value=filters.area;
   $('#modality-filter').value=filters.modality;
+  $('#publication-filter').value=filters.period;
   $('#status-filter').value=filters.status;
   render();
 }
