@@ -84,3 +84,22 @@ test('member sync carries the account guard and never calls the owners sync endp
   }});
   await engine.run();assert.equal(state.jobs.length,0);
 });
+test('stopping member sync drops pending work without issuing another member request',async()=>{
+  let release;
+  const requests=[];
+  const engine=createSync({seed:[],account:'alice.old',endpoint:'/api/member/sync',
+    read:()=>assert.fail('Stopped sync accessed local account state'),
+    write:()=>assert.fail('Stopped sync restored local account state'),status:()=>{},
+    fetcher:(url,options)=>{
+      requests.push([url,options.method,options.headers['X-Account']]);
+      return new Promise(resolve=>{release=resolve;});
+    }});
+  const started=engine.run();
+  await engine.run();
+  engine.schedule();
+  engine.stop();
+  release({ok:true,json:async()=>({configured:true,state:null,revision:null})});
+  await started;
+  await engine.run();
+  assert.deepEqual(requests,[['/api/member/sync','GET','alice.old']]);
+});

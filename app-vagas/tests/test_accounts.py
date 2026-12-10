@@ -12,6 +12,8 @@ from urllib.parse import parse_qs, urlsplit
 
 import accounts
 import cloudsync
+import member_resume
+from resume import make_pdf
 from server import Handler, PUBLIC_ROUTES
 
 TOKEN = "vercel_blob_rw_TestStore_test-only-token"
@@ -34,10 +36,29 @@ class MemoryBlob:
 
     def open(self, request):
         url = urlsplit(request.full_url)
-        path = parse_qs(url.query)["pathname"][0] if request.get_method() == "PUT" else url.path.lstrip("/")
+        query = parse_qs(url.query)
+        method = request.get_method()
+        path = query["pathname"][0] if method == "PUT" else url.path.lstrip("/")
         with self.lock:
+            if url.hostname == "blob.vercel-storage.com" and method == "GET":
+                prefix = query["prefix"][0]
+                limit = int(query["limit"][0])
+                cursor = int(query.get("cursor", ["0"])[0])
+                paths = sorted(path for path in self.docs if path.startswith(prefix))
+                end = cursor + limit
+                return Response(json.dumps({"blobs": [{"pathname": path} for path in paths[cursor:end]],
+                                            "hasMore": end < len(paths), "cursor": str(end)}).encode())
+            if url.hostname == "blob.vercel-storage.com" and method == "POST":
+                assert url.path == "/delete"
+                paths = json.loads(request.data)["urls"]
+                revision = request.get_header("X-if-match")
+                if revision and (len(paths) != 1 or self.docs.get(paths[0], (None, None))[1] != revision):
+                    raise HTTPError(request.full_url, 412, "conflict", {}, io.BytesIO(b""))
+                for target in paths:
+                    self.docs.pop(target, None)
+                return Response(b"")
             prior = self.docs.get(path)
-            if request.get_method() == "GET":
+            if method == "GET":
                 if prior is None:
                     raise HTTPError(request.full_url, 404, "missing", {}, io.BytesIO(b""))
                 return Response(prior[0], prior[1])
@@ -70,7 +91,7 @@ class AccountTest(unittest.TestCase):
         self.register("bruno")
         alice = json.loads(self.blob.docs[accounts.account_path("alice")][0])
         bruno = json.loads(self.blob.docs[accounts.account_path("bruno")][0])
-        self.assertEqual(public, {"username": "alice", "name": "Alice"})
+        self.assertEqual(public, {"username": "alice", "name": "Alice", "key": f"alice.{alice['incarnation']}"})
         self.assertNotEqual(alice["salt"], bruno["salt"])
         self.assertNotEqual(alice["passwordHash"], bruno["passwordHash"])
         self.assertNotIn(PASSWORD, str(self.blob.docs))
@@ -162,10 +183,11 @@ class AccountTest(unittest.TestCase):
         server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
+        keys = {}
         def request(path, payload=None, cookie=None, account=None, headers=None, method=None):
             hdr = {"X-Requested-With": "ProximoPasso", "Content-Type": "application/json", **(headers or {})}
             if cookie: hdr["Cookie"] = f"{accounts.COOKIE}={cookie}"
-            if account: hdr["X-Account"] = account
+            if account: hdr["X-Account"] = keys.get(account, account)
             connection = HTTPConnection("127.0.0.1", server.server_port, timeout=5)
             connection.request(method or ("POST" if payload is not None else "GET"), path, json.dumps(payload) if payload is not None else None, hdr)
             response = connection.getresponse()
@@ -183,11 +205,13 @@ class AccountTest(unittest.TestCase):
             status, headers, raw = request("/api/account/register", payload)
             self.assertEqual(status, 200)
             self.assertNotIn("passwordHash", raw.decode())
+            keys["alice"] = json.loads(raw)["account"]["key"]
             cookie = headers["Set-Cookie"]
             for attribute in ("HttpOnly", "SameSite=Lax", "Secure", "Path=/"):
                 self.assertIn(attribute, cookie)
             alice = cookie.split(";", 1)[0].split("=", 1)[1]
-            _, bruno = self.register("bruno")
+            bruno_account, bruno = self.register("bruno")
+            keys["bruno"] = bruno_account["key"]
             for path in ("/painel", "/painel/", "/seed.js", "/app.js", "/resume-ui.js", "/curriculo.pdf", "/api/sync", "/api/jobs"):
                 self.assertNotIn(path, PUBLIC_ROUTES)
                 self.assertEqual(request(path, cookie=alice, account="alice")[0], 401, path)
@@ -211,7 +235,58 @@ class AccountTest(unittest.TestCase):
             self.assertEqual(request("/api/member/sync", cookie=alice, account="alice")[0], 401)
             auth = "Basic " + base64.b64encode(b"jefferson:owner-test-password").decode()
             self.assertEqual(request("/painel/", headers={"Authorization": auth})[0], 200)
+            delete = "/api/account/delete"
+            password = {"password": PASSWORD}
+            self.assertEqual(request(delete, password, headers={"Authorization": auth})[0], 401)
+            _, alice = accounts.login(payload)
+            _, second = accounts.login(payload)
+            self.assertEqual(request(delete, password, cookie=alice, account="bruno")[0], 403)
+            self.assertEqual(request(delete, password, cookie=alice, account="alice", headers={"Sec-Fetch-Site": "cross-site"})[0], 403)
+            self.assertEqual(request(delete, {}, cookie=alice, account="alice")[0], 400)
+            self.assertEqual(request(delete, {"password": "wrong"}, cookie=alice, account="alice")[0], 401)
+            self.assertIn(accounts.member_path("alice"), self.blob.docs)
+            encoded = base64.b64encode(make_pdf("Alice Exemplo\nExperiência profissional com relatórios e planilhas.")).decode()
+            self.assertEqual(request("/api/member/resume", {"pdf": encoded, "revision": None}, cookie=alice, account="alice")[0], 200)
+            for day in range(101):
+                quota_path = member_resume.path_for("alice", f"resume-quota/{day:03}.json")
+                cloudsync.write_state({"revision": None, "state": {"used": 1}}, path=quota_path, validator=member_resume.validate_usage)
+            cloudsync.write_state({"revision": None, "state": EMPTY})
+            owner = self.blob.docs[cloudsync.PATH]
+            status, headers, raw = request(delete, {**password, "username": "bruno"}, cookie=alice, account="alice")
+            self.assertEqual((status, json.loads(raw)), (200, {"account": None}))
+            self.assertIn("pp_session=;", headers["Set-Cookie"])
+            self.assertIn("Max-Age=0", headers["Set-Cookie"])
+            self.assertFalse(any(path.startswith("proximo-passo/members/alice/") for path in self.blob.docs))
+            self.assertNotIn(accounts.account_path("alice"), self.blob.docs)
+            self.assertEqual(self.blob.docs[cloudsync.PATH], owner)
+            for token in (alice, second):
+                self.assertEqual(json.loads(request("/api/account", cookie=token)[2]), {"account": None})
+                self.assertEqual(request("/api/member/sync", cookie=token, account="alice")[0], 401)
+            self.assertIsNotNone(accounts.session(f"{accounts.COOKIE}={bruno}"))
+            status, headers, raw = request("/api/account/register", payload)
+            self.assertEqual(status, 200)
+            alice = headers["Set-Cookie"].split(";", 1)[0].split("=", 1)[1]
+            self.assertEqual(request("/api/member/sync", cookie=alice, account="alice")[0], 403)
+            keys["alice"] = json.loads(raw)["account"]["key"]
+            self.assertIsNone(json.loads(request("/api/member/sync", cookie=alice, account="alice")[2])["state"])
+            self.assertIsNone(json.loads(request("/api/member/resume", cookie=alice, account="alice")[2])["source"])
+            self.assertEqual(request("/painel/", headers={"Authorization": auth})[0], 200)
         finally:
             server.shutdown()
             server.server_close()
             thread.join()
+
+    def test_delete_conflicts_with_inflight_write_and_retries_storage_failure(self):
+        _, token = self.register()
+        current = accounts.session(f"{accounts.COOKIE}={token}")
+        payload = {"password": PASSWORD}
+        with accounts.member_write(current):
+            with self.assertRaises(accounts.AccountError) as error:
+                accounts.delete_account(current, payload)
+            self.assertEqual(error.exception.status, 409)
+        with patch("accounts.delete_paths", side_effect=OSError("storage unavailable")):
+            with self.assertRaises(OSError):
+                accounts.delete_account(current, payload)
+        self.assertEqual(accounts.session(f"{accounts.COOKIE}={token}"), current)
+        accounts.delete_account(current, payload)
+        self.assertIsNone(accounts.session(f"{accounts.COOKIE}={token}"))

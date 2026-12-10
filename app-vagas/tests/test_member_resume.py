@@ -43,6 +43,7 @@ class MemberResumeTest(unittest.TestCase):
 
     def setUp(self):
         self.blob = MemoryBlob()
+        self.keys = {}
         env = patch.dict(os.environ, {"BLOB_READ_WRITE_TOKEN": TOKEN, "APP_PASSWORD": "test-owner", "VERCEL": "1", "GEMINI_API_KEY": "test-gemini"})
         transport = patch("cloudsync.open_blob", side_effect=self.blob.open)
         for patcher in (env, transport):
@@ -50,12 +51,13 @@ class MemberResumeTest(unittest.TestCase):
             self.addCleanup(patcher.stop)
 
     def register(self, username):
-        _, token = accounts.register({"username": username, "name": username, "password": PASSWORD})
+        account, token = accounts.register({"username": username, "name": username, "password": PASSWORD})
+        self.keys[username] = account["key"]
         return token
 
     def request(self, path, payload=None, *, token=None, username="alice", headers=None):
         http = HTTPConnection("127.0.0.1", self.server.server_port, timeout=5)
-        request_headers = {"Content-Type": "application/json", "X-Requested-With": "ProximoPasso", "X-Account": username}
+        request_headers = {"Content-Type": "application/json", "X-Requested-With": "ProximoPasso", "X-Account": self.keys.get(username, username)}
         if token:
             request_headers["Cookie"] = f"{accounts.COOKIE}={token}"
         http.request("GET" if payload is None else "POST", path, None if payload is None else json.dumps(payload), {**request_headers, **(headers or {})})

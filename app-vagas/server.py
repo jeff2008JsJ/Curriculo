@@ -53,7 +53,7 @@ PUBLIC_ROUTES = frozenset({
     "/sync.js", "/api/account", "/api/member/sync", "/api/member/resume",
 })
 MEMBER_RESUME_POST_ROUTES = {"/api/member/resume", "/api/member/resume/adapt"}
-MEMBER_POST_ROUTES = {"/api/account/register", "/api/account/login", "/api/account/logout", "/api/member/sync"} | MEMBER_RESUME_POST_ROUTES
+MEMBER_POST_ROUTES = {"/api/account/register", "/api/account/login", "/api/account/logout", "/api/account/delete", "/api/member/sync"} | MEMBER_RESUME_POST_ROUTES
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -108,9 +108,10 @@ class Handler(BaseHTTPRequestHandler):
             raise accounts.AccountError("Entre na sua conta para continuar.", 401)
         # A cookie can change in another tab while a sync is in flight. Never
         # let an old tab's state land in a different, newly signed-in account.
-        if self.headers.get("X-Account") != current["account"]["username"]:
+        account = current["account"]
+        if self.headers.get("X-Account") != account.get("key", account["username"]):
             raise accounts.AccountError("Sua conta mudou. Recarregue a página.", 403)
-        return current["account"]
+        return current
 
     def do_POST(self):
         route = urlsplit(self.path).path
@@ -128,7 +129,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         try:
             if route in MEMBER_RESUME_POST_ROUTES:
-                username = self.member()["username"]
+                current = self.member()
             if self.headers.get("Transfer-Encoding"):
                 raise ValueError("Formato de requisição não permitido.")
             length = int(self.headers.get("Content-Length", "0"))
@@ -151,13 +152,19 @@ class Handler(BaseHTTPRequestHandler):
             elif route == "/api/account/logout":
                 accounts.logout(self.headers.get("Cookie"))
                 self.json_reply(200, {"account": None}, cookie="")
+            elif route == "/api/account/delete":
+                accounts.delete_account(self.member(), payload)
+                self.json_reply(200, {"account": None}, cookie="")
             elif route == "/api/member/sync":
-                member = self.member()
-                self.json_reply(200, write_state(payload, path=accounts.member_path(member["username"])))
+                with accounts.member_write(self.member()) as username:
+                    result = write_state(payload, path=accounts.member_path(username))
+                self.json_reply(200, result)
             elif route == "/api/member/resume":
-                self.json_reply(200, member_resume.save_resume(username, payload))
+                with accounts.member_write(current) as username:
+                    result = member_resume.save_resume(username, payload)
+                self.json_reply(200, result)
             elif route == "/api/member/resume/adapt":
-                result = member_resume.adapt_resume(username, validate_job(payload))
+                result = member_resume.adapt_resume(current["account"]["username"], validate_job(payload), accounts.member_write(current))
                 self.json_reply(502 if "error" in result else 200, result)
             elif route == "/api/sync":
                 self.json_reply(200, write_state(payload))
@@ -200,9 +207,9 @@ class Handler(BaseHTTPRequestHandler):
                     current = accounts.session(self.headers.get("Cookie"))
                     self.json_reply(200, {"account": current["account"] if current else None})
                 elif route == "/api/member/resume":
-                    self.json_reply(200, member_resume.get_resume(self.member()["username"]))
+                    self.json_reply(200, member_resume.get_resume(self.member()["account"]["username"]))
                 else:
-                    member = self.member()
+                    member = self.member()["account"]
                     self.json_reply(200, read_state(path=accounts.member_path(member["username"])))
             except accounts.AccountError as error:
                 self.json_reply(error.status, {"error": str(error)})

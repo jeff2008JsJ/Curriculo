@@ -10,6 +10,8 @@ const $=selector=>document.querySelector(selector);
 const memberResume=createMemberResume($('#member-resume-dialog'));
 const escape=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const ACCOUNT_EVENT='proximo-passo.account.changed';
+const accountKey=value=>value?.key??value?.username;
+const deleteDialog=$('#delete-account-dialog');
 const filters={query:'',area:'Todas',status:'Todos'};
 let catalog=[], state={jobs:[],dismissedFeedKeys:[]}, account=null, key=VISITOR_KEY, writable=true;
 let view='explore', refreshing=false, cloud=null, epoch=0, timer, accountBusy=false;
@@ -115,15 +117,17 @@ async function refresh({manual=false}={}){
 $('#refresh-catalog').addEventListener('click',()=>refresh({manual:true}));
 $('#open-member-resume').addEventListener('click',()=>memberResume.open());
 function switchAccount(next){
+  cloud?.stop();
+  if(deleteDialog.open&&accountKey(next)!==accountKey(account))deleteDialog.close();
   account=next;epoch++;const currentEpoch=epoch;
   memberResume.setAccount(account);$('#open-member-resume').hidden=!account;
-  cloud=null;key=account?memberKey(account.username):VISITOR_KEY;loadLocal();render();
+  cloud=null;key=account?memberKey(accountKey(account)):VISITOR_KEY;loadLocal();render();
   $('#open-account').textContent=account?`${account.name} · Minha conta`:'Entrar / Criar conta';
-  $('#logout').hidden=!account;$('#sync-member').hidden=!account;
+  $('#logout').hidden=!account;$('#sync-member').hidden=!account;$('#open-delete-account').hidden=!account;
   $('#member-sync-state').textContent=account?'Verificando suas vagas na nuvem…':'Você está navegando sem conta. Suas vagas ficam apenas neste navegador.';
   if(!account)return;
   const guard=()=>{if(epoch!==currentEpoch||!writable)throw new Error('Conta alterada ou armazenamento indisponível');};
-  cloud=createSync({seed:[],endpoint:'/api/member/sync',account:account.username,
+  cloud=createSync({seed:[],endpoint:'/api/member/sync',account:accountKey(account),
     read:()=>{guard();return read();},
     write:next=>{guard();saveVisitorJobs(localStorage,next.jobs,next,key);state=next;render();},
     status:message=>{if(epoch===currentEpoch)$('#member-sync-state').textContent=message;}
@@ -131,8 +135,13 @@ function switchAccount(next){
   cloud.run();
 }
 async function checkAccount(){
-  try{const result=await accountRequest('/api/account');if(result.account?.username!==account?.username)switchAccount(result.account);else cloud?.run();}
-  catch{if(!account)$('#member-sync-state').textContent='Login temporariamente indisponível. Você pode explorar e salvar vagas neste navegador.';}
+  if(accountBusy)return;
+  const currentEpoch=epoch;
+  try{
+    const result=await accountRequest('/api/account');
+    if(accountBusy||currentEpoch!==epoch)return;
+    if(accountKey(result.account)!==accountKey(account))switchAccount(result.account);else cloud?.run();
+  }catch{if(!account&&!accountBusy&&currentEpoch===epoch)$('#member-sync-state').textContent='Login temporariamente indisponível. Você pode explorar e salvar vagas neste navegador.';}
 }
 $('#sync-member').addEventListener('click',()=>cloud?.run());
 const accountFields=['name','username','password'];
@@ -205,7 +214,44 @@ $('#logout').addEventListener('click',async()=>{
   try{await accountRequest('/api/account/logout',{});switchAccount(null);try{localStorage.setItem(ACCOUNT_EVENT,String(Date.now()));}catch{}notify('Sessão encerrada. Nenhuma vaga da conta aparece no modo sem conta.');}
   catch(error){notify(error.message);}finally{accountBusy=false;}
 });
-window.addEventListener('storage',event=>{if(event.key===ACCOUNT_EVENT){checkAccount();return;}if(event.key===key){loadLocal();render();cloud?.schedule();}});
+const deleteForm=$('#delete-account-form');
+const deleteError=$('#delete-account-error');
+$('#open-delete-account').addEventListener('click',()=>{
+  if(!account||accountBusy)return;
+  deleteForm.reset();deleteError.hidden=true;deleteDialog.showModal();
+});
+const cancelDelete=$('#cancel-delete-account'), submitDelete=$('#submit-delete-account');
+cancelDelete.addEventListener('click',()=>deleteDialog.close());
+deleteDialog.addEventListener('cancel',event=>{if(submitDelete.disabled)event.preventDefault();});
+deleteDialog.addEventListener('close',()=>deleteForm.reset());
+deleteForm.addEventListener('submit',async event=>{
+  event.preventDefault();
+  if(!account||accountBusy)return;
+  const deletedKey=key, owner=accountKey(account);
+  const password=new FormData(deleteForm).get('password');
+  deleteError.hidden=true;accountBusy=true;submitDelete.disabled=cancelDelete.disabled=true;
+  cloud?.stop();
+  try{
+    await accountRequest('/api/account/delete',{password},{account:owner,timeout:65000});
+    switchAccount(null);
+    try{localStorage.removeItem(deletedKey);}catch{}
+    try{localStorage.setItem(ACCOUNT_EVENT,JSON.stringify({deletedKey,at:Date.now()}));}catch{}
+    $('#open-account').focus();
+    notify('Sua conta foi excluída. Você pode continuar explorando vagas e se candidatando sem conta.');
+  }catch(error){
+    if(accountKey(account)===owner)switchAccount(account);
+    deleteError.textContent=error.message;deleteError.hidden=false;
+  }finally{accountBusy=false;submitDelete.disabled=cancelDelete.disabled=false;}
+});
+window.addEventListener('storage',event=>{
+  if(event.key===ACCOUNT_EVENT){
+    let deletedKey;
+    try{deletedKey=JSON.parse(event.newValue)?.deletedKey;}catch{}
+    if(deletedKey===key)switchAccount(null);
+    checkAccount();return;
+  }
+  if(event.key===key){loadLocal();render();if(event.newValue!==null)cloud?.schedule();}
+});
 window.addEventListener('online',()=>{checkAccount();});
 window.addEventListener('focus',()=>{checkAccount();});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkAccount();});
