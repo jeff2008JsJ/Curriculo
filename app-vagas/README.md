@@ -1,6 +1,6 @@
 # Próximo passo — vagas de TI
 
-Catálogo público em português e painel pessoal privado, responsivos. A seleção privada mais recente é de **10/12/2026**. O currículo original e sua geração de PDF não são alterados.
+Catálogo público em português e painel pessoal privado, responsivos. A seleção privada mais recente é de **11/12/2026**. O currículo original e sua geração de PDF não são alterados.
 
 ## Compartilhar o catálogo e manter contas separadas
 
@@ -89,7 +89,7 @@ No painel de Jefferson, vagas e status ficam no **localStorage deste navegador e
 
 Use **Exportar backup** para guardar todas as vagas, mensagens, notas e status. **Importar** valida o arquivo e pede confirmação em um modal em português antes de substituir os dados; não mescla listas e rejeita backups com zero vagas. Uma lista vazia após exclusões explícitas continua válida no armazenamento local. Dados corrompidos não são silenciosamente sobrescritos nem substituídos por uma nova seleção. Uma falha de gravação é informada sem alegar sucesso. Limpar os dados do navegador remove o acompanhamento; mantenha um backup.
 
-`public/seed.js` contém a seleção inicial e a rodada verificada mais recente. Ao abrir o painel, a rodada recente acrescenta oportunidades após a primeira tentativa de sincronização, sem alterar o histórico. Vagas duplicadas, descartadas ou vencidas não são acrescentadas. Os requisitos e ressalvas aparecem no campo de aderência; os prazos são exibidos quando divulgados. A disponibilidade de vagas pode mudar depois da verificação.
+`public/seed.js` contém a seleção inicial e as seleções diárias verificadas do painel privado. Ao abrir o painel, as seleções diárias acrescentam oportunidades após a primeira tentativa de sincronização, sem alterar o histórico. Vagas duplicadas, descartadas ou vencidas não são acrescentadas. Os requisitos e ressalvas aparecem no campo de aderência; os prazos são exibidos quando divulgados. A disponibilidade de vagas pode mudar depois da verificação.
 
 ## Verificação
 
