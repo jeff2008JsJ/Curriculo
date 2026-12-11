@@ -1,5 +1,6 @@
 // Only our same-origin server talks to Gemini. No key or provider SDK ships here.
-import {confirmAction} from './ui.js';
+import {confirmAction, dismissOnBackdrop} from './ui.js';
+import {coverLetterJob, createCoverLetter} from './cover-letter.js';
 const $ = selector => document.querySelector(selector);
 const drafts = new Map();
 let activeJob = null;
@@ -7,6 +8,29 @@ let controller = null;
 let requestVersion = 0;
 // An edited target is a different resume version, not a cache hit by vacancy ID.
 const draftKey = job => job ? JSON.stringify([job.id, job.company, job.title]) : '';
+const letter=createCoverLetter($('#resume-dialog .cover-letter'),{
+  async generate(){
+    if(!activeJob)return;
+    const body=coverLetterJob(activeJob,$('#resume-description').value);
+    controller?.abort();controller=new AbortController();
+    const version=++requestVersion, current=controller;
+    const timer=setTimeout(()=>current.abort(),45000);
+    busy(true,true);letter.message('Gerando carta de apresentação…');
+    try {
+      const response=await request('/api/resume/letter',body,current.signal);
+      const result=await response.json();
+      if(version===requestVersion&&$('#resume-dialog').open)letter.show(result.text);
+    }catch(error){
+      if(version===requestVersion&&$('#resume-dialog').open){
+        letter.message(error.name==='AbortError'?'A IA demorou para responder. Tente novamente.':error.message);
+      }
+    }finally{
+      clearTimeout(timer);
+      if(version===requestVersion&&$('#resume-dialog').open)busy(false);
+    }
+  },
+  download:async text=>(await request('/api/resume/letter/pdf',{text})).blob(),
+});
 
 async function request(path, body, signal) {
   const response = await fetch(path, {method:'POST', headers:{'Content-Type':'application/json','X-Requested-With':'ProximoPasso'},body:JSON.stringify(body),signal});
@@ -35,9 +59,10 @@ function remember() {
   if(previous)drafts.set(draftKey(activeJob),{...previous,text:$('#resume-text').value,description:$('#resume-description').value});
 }
 
-function busy(loading) {
+function busy(loading,letterOnly=false) {
   $('#generate-resume').disabled = loading;
-  $('#generate-resume').textContent = loading ? 'Adaptando com IA…' : 'Adaptar com IA';
+  $('#generate-resume').textContent = loading && !letterOnly ? 'Adaptando com IA…' : 'Adaptar com IA';
+  letter.setDisabled(loading,loading);
   $('#resume-text').readOnly = loading;
   $('#resume-description').disabled = loading;
   $('#resume-dialog').setAttribute('aria-busy',String(loading));
@@ -50,6 +75,7 @@ export async function openResume(job) {
   controller?.abort();
   const version=++requestVersion;
   activeJob = {...job};
+  letter.reset();
   $('#resume-target').textContent = `${job.title} · ${job.company}`;
   $('#resume-error').textContent = '';
   $('#resume-action-status').textContent = '';
@@ -129,4 +155,17 @@ $('#resume-text').addEventListener('input',()=>{
   // Keep edits in this tab while allowing regeneration to detect manual changes.
   const previous=drafts.get(draftKey(activeJob));if(previous){previous.edited=true;previous.text=$('#resume-text').value;}
 });
-$('#resume-dialog').addEventListener('close',()=>{++requestVersion;controller?.abort();remember();activeJob=null;});
+const dialog=$('#resume-dialog');
+async function closeResume(){
+  const version=requestVersion;
+  if(letter.edited()&&!await confirmAction({
+    title:'Fechar sem salvar?',
+    message:'As edições da carta de apresentação serão descartadas.',
+    action:'Descartar e fechar',
+  }))return;
+  if(version===requestVersion&&dialog.open)dialog.close();
+}
+$('#close-resume').addEventListener('click',closeResume);
+dialog.addEventListener('cancel',event=>{event.preventDefault();closeResume();});
+dismissOnBackdrop(dialog,closeResume);
+dialog.addEventListener('close',()=>{++requestVersion;controller?.abort();remember();activeJob=null;letter.reset();});

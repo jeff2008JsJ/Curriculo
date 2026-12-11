@@ -69,7 +69,7 @@ def request(method, path, payload=None):
 try:
     password = os.environ.pop("APP_PASSWORD")
     try:
-        for path in ("/theme.js", "/theme.css"):
+        for path in ("/theme.js", "/theme.css", "/cover-letter.js"):
             assert request("GET", path)[0] == 200
         assert request("GET", "/cookie-notice.js")[0] == 200
         with patch("resume.urllib.request.urlopen") as provider:

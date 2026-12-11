@@ -10,7 +10,7 @@ import socket
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
-from resume import MAX_BODY, base_result, generate_resume, load_profile, make_pdf, validate_job
+from resume import MAX_BODY, base_result, cover_letter_pdf, generate_cover_letter, generate_resume, load_profile, make_pdf, validate_job
 from jobfeeds import discover_jobs
 from cloudsync import MAX_SYNC_BYTES, Conflict, read_state, write_state
 import accounts
@@ -26,6 +26,7 @@ FILES = {
     "/catalog.js": (PUBLIC / "catalog.js", "text/javascript; charset=utf-8"),
     "/account-form.js": (PUBLIC / "account-form.js", "text/javascript; charset=utf-8"),
     "/member-resume.js": (PUBLIC / "member-resume.js", "text/javascript; charset=utf-8"),
+    "/cover-letter.js": (PUBLIC / "cover-letter.js", "text/javascript; charset=utf-8"),
     "/member-panel.js": (PUBLIC / "member-panel.js", "text/javascript; charset=utf-8"),
     "/member-panel.css": (PUBLIC / "member-panel.css", "text/css; charset=utf-8"),
     "/account-session.js": (PUBLIC / "account-session.js", "text/javascript; charset=utf-8"),
@@ -56,7 +57,7 @@ FILES = {
 # An explicit public allowlist: no owner seed, resume, AI, sync or private UI.
 PUBLIC_ROUTES = frozenset({
     "/", "/index.html", "/catalog.js", "/catalog-state.js", "/catalog.css", "/account-form.js", "/member-resume.js",
-    "/theme.css", "/theme.js", "/cookie-notice.js",
+    "/theme.css", "/theme.js", "/cookie-notice.js", "/cover-letter.js",
     "/styles.css", "/ios.css", "/workspace.js", "/member-panel.js", "/member-panel.css", "/account-session.js",
     "/store.js", "/feeds.js", "/ui.js", "/icon.svg", "/apple-touch-icon.png",
     "/icon-192.png", "/icon-512.png", "/manifest.webmanifest", "/api/catalog",
@@ -64,7 +65,10 @@ PUBLIC_ROUTES = frozenset({
 })
 MEMBER_PANELS = {"/meu-painel", "/meu-painel/"}
 PANEL_SLOT = re.compile(rb"<!-- owner:([\w-]+) -->(.*?)<!-- /owner:\1 -->", re.DOTALL)
-MEMBER_RESUME_POST_ROUTES = {"/api/member/resume", "/api/member/resume/adapt", "/api/member/resume/draft"}
+MEMBER_LETTER = "/api/member/resume/letter"
+OWNER_LETTER = "/api/resume/letter"
+LETTER_PDF_ROUTES = {MEMBER_LETTER + "/pdf", OWNER_LETTER + "/pdf"}
+MEMBER_RESUME_POST_ROUTES = {"/api/member/resume", "/api/member/resume/adapt", "/api/member/resume/draft", MEMBER_LETTER, MEMBER_LETTER + "/pdf"}
 MEMBER_POST_ROUTES = {"/api/account/register", "/api/account/login", "/api/account/logout", "/api/account/delete", "/api/member/sync"} | MEMBER_RESUME_POST_ROUTES
 
 
@@ -142,7 +146,7 @@ class Handler(BaseHTTPRequestHandler):
         route = urlsplit(self.path).path
         if route not in MEMBER_POST_ROUTES and not self.authorized():
             return
-        if route not in MEMBER_POST_ROUTES | {"/api/resume", "/api/resume/base", "/api/resume/pdf", "/api/sync"}:
+        if route not in MEMBER_POST_ROUTES | {"/api/resume", "/api/resume/base", "/api/resume/pdf", "/api/sync", OWNER_LETTER, OWNER_LETTER + "/pdf"}:
             self.json_reply(404, {"error": "Rota não encontrada."})
             return
         # A custom header + JSON require a preflight from foreign origins. No CORS is enabled.
@@ -194,6 +198,15 @@ class Handler(BaseHTTPRequestHandler):
             elif route == "/api/member/resume/draft":
                 result = member_resume.draft_resume(payload, accounts.member_write(current))
                 self.json_reply(502 if "error" in result else 200, result)
+            elif route == MEMBER_LETTER:
+                result = member_resume.generate_cover_letter(current["account"], validate_job(payload), accounts.member_write(current))
+                self.json_reply(502 if "error" in result else 200, result)
+            elif route == OWNER_LETTER:
+                job = validate_job(payload)
+                result = generate_cover_letter(load_profile(), job)
+                self.json_reply(502 if "error" in result else 200, result)
+            elif route in LETTER_PDF_ROUTES:
+                self.reply(200, cover_letter_pdf(payload), "application/pdf", "Carta_de_apresentacao.pdf")
             elif route == "/api/sync":
                 self.json_reply(200, write_state(payload))
             elif route == "/api/resume/pdf":

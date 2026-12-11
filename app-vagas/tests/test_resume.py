@@ -93,6 +93,53 @@ class ResumeTest(unittest.TestCase):
                 self.assertEqual(resume.generate_resume(self.profile, JOB)["mode"], "ai")
         self.assertEqual(provider.call_count, 31)
 
+    def test_cover_letter_evidence_retains_short_skills_and_long_experience(self):
+        experience = ("Automatizei a consolidação dos relatórios mensais de vendas para a equipe comercial "
+                      "e documentei as validações do processo em conjunto com as filiais de todas as regiões "
+                      "para assegurar a qualidade das informações e padronizar as entregas em cada fechamento "
+                      "com acompanhamento dos indicadores durante as reuniões da diretoria e revisão das "
+                      "divergências de faturamento com a equipe financeira.")
+        profile = {"name": "Pessoa Exemplo", "sections": {
+            "Conhecimentos Técnicos": ["SQL • Python • Power BI"],
+            "Experiência Profissional": [experience, "contato@example.test"],
+        }}
+        self.assertGreater(len(experience), 320)
+        with patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}), patch("resume.gemini_json", return_value={"evidence": [1, 2, 3]}) as provider:
+            letter = resume.generate_cover_letter(profile, JOB)["text"]
+        evidence = list(provider.call_args.args[2]["curriculo"].values())
+        self.assertEqual(evidence[:3], ["SQL", "Python", "Power BI"])
+        self.assertEqual(" ".join(evidence[3:]), experience)
+        self.assertIn("• SQL\n• Python\n• Power BI", letter)
+
+    def test_cover_letter_does_not_detach_skills_from_learning_goals(self):
+        profile = {"name": "Pessoa Exemplo", "sections": {
+            "Resumo": [
+                "Quero aprender: • Python • Docker",
+                "Em curso: Kubernetes",
+                "Pretendo aprender: • Terraform",
+                "Meta: • AWS",
+            ],
+            "Conhecimentos Técnicos": ["SQL • Power BI"],
+        }}
+        with patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}), patch("resume.gemini_json", return_value={"evidence": [1, 2]}) as provider:
+            letter = resume.generate_cover_letter(profile, JOB)["text"]
+        self.assertEqual(list(provider.call_args.args[2]["curriculo"].values()), ["SQL", "Power BI"])
+        self.assertIn("• SQL\n• Power BI", letter)
+        for technology in ("Python", "Docker", "Kubernetes", "Terraform", "AWS"):
+            self.assertNotIn(technology, letter)
+
+    def test_cover_letter_evidence_keeps_completed_machine_learning_work(self):
+        experience = "Implantei modelos de aprendizado de máquina."
+        self.assertEqual(resume.cover_letter_facts([experience]), [experience])
+
+    def test_cover_letter_evidence_skips_only_the_in_progress_course(self):
+        self.assertEqual(resume.cover_letter_facts([
+            "CURSOS E IDIOMAS",
+            "• Docker (em andamento)",
+            "• SQL concluído em 2024",
+            "• Inglês avançado",
+        ]), ["SQL concluído em 2024", "Inglês avançado"])
+
     def test_busy_slot_fills_without_provider(self):
         with patch.dict(os.environ, {"GEMINI_API_KEY": "unit-test-key"}), patch("resume.urllib.request.urlopen") as provider:
             with patch("resume.AI_SLOTS.acquire", return_value=False):

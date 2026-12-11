@@ -4,12 +4,13 @@ import binascii
 from datetime import datetime
 from io import BytesIO
 import os
+import re
 from threading import BoundedSemaphore
 from zoneinfo import ZoneInfo
 
 from accounts import AccountError, member_path
 from cloudsync import Conflict, read_state, write_state
-from resume import gemini_json, make_pdf
+from resume import cover_letter_facts, cover_letter_text, gemini_json, make_pdf
 
 DAILY_LIMIT = 5
 MAX_PDF = 2 * 1024 * 1024
@@ -189,6 +190,35 @@ def adapt_resume(username, job, operation):
         return result["text"]
 
     return with_gemini(operation, adapt, "Gemini não concluiu a adaptação. Seu currículo original está salvo.")
+
+
+def resume_header_name(line):
+    label, separator, value = line.partition(":")
+    explicit = bool(separator) and label.strip().casefold() in {"nome", "nome completo"}
+    name = " ".join((value if explicit else line).split())
+    words = name.split()
+    if not 1 <= len(words) <= 8 or len(name) > PROFILE_FIELDS["name"]:
+        return None
+    if any(not part.isalpha() for word in words for part in re.split(r"[-'’]", word)):
+        return None
+    if explicit:
+        return name
+    if (len(words) >= 2
+            and words[0].casefold() not in {"currículo", "curriculo", "perfil", "resumo", "objetivo",
+                                            "analista", "assistente", "gerente", "técnico", "técnica",
+                                            "desenvolvedor", "desenvolvedora", "estudante", "experiência"}
+            and all(word[0].isupper() or word.casefold() in {"da", "das", "de", "do", "dos", "e"} for word in words)):
+        return name
+    return None
+
+
+def generate_cover_letter(account, job, operation):
+    lines = saved_resume(account["username"]).splitlines()
+    name = resume_header_name(lines[0])
+    facts = cover_letter_facts(lines[1:] if name else lines)
+    name = name or " ".join(account["name"].split())
+    return with_gemini(operation, lambda key: cover_letter_text(key, facts, job, name),
+                       "Gemini não concluiu a carta de apresentação. Tente novamente.")
 
 
 def validate_profile(payload):

@@ -200,6 +200,86 @@ class MemberResumeTest(unittest.TestCase):
             self.assertNotIn(forbidden, text)
         self.assertEqual(self.request(ENDPOINT, token=alice)[1]["remaining"], 5)
 
+    def test_cover_letter_uses_own_resume_and_shares_the_account_quota(self):
+        alice = self.register("alice")
+        bruno = self.register("bruno")
+        endpoint = ENDPOINT + "/letter"
+        self.assertEqual(self.request(endpoint, JOB)[0], 401)
+        self.assertEqual(self.request(endpoint, JOB, token=bruno)[0], 403)
+        self.assertEqual(self.request(endpoint, JOB, token=alice, headers={"Sec-Fetch-Site": "cross-site"})[0], 403)
+        self.assertEqual(self.request(endpoint, JOB, token=alice)[0], 422)
+        self.assertEqual(self.request(ENDPOINT, {"text": RESUME + "\nalice@example.test", "revision": None}, token=alice)[0], 200)
+        self.assertEqual(self.request(ENDPOINT, {"text": BRUNO, "revision": None}, token=bruno, username="bruno")[0], 200)
+        with patch("resume.gemini_json", return_value={"evidence": [1]}) as provider:
+            status, letter = self.request(endpoint, {**JOB, "text": BRUNO, "username": "bruno"}, token=alice)
+            self.assertEqual((status, letter["remaining"]), (200, 4))
+            self.assertIn(JOB["job"]["title"], letter["text"])
+            self.assertIn(JOB["job"]["company"], letter["text"])
+            self.assertIn(RESUME.splitlines()[1], letter["text"])
+            context = provider.call_args.args[2]
+            self.assertNotIn("alice@example.test", str(context))
+            self.assertNotIn("contabilidade", letter["text"].lower())
+            self.assertNotIn("Bruno", str(context))
+            self.assertEqual(context["vaga"]["description"], JOB["job"]["description"])
+        with patch("resume.gemini_json", return_value={"evidence": [500], "text": "Emprego inventado"}):
+            status, failed = self.request(endpoint, JOB, token=alice)
+            self.assertEqual((status, failed["remaining"]), (502, 3))
+            self.assertNotIn("inventado", failed["error"])
+        with patch("member_resume.gemini_json", return_value={"text": ADAPTED}):
+            for remaining in (2, 1, 0):
+                self.assertEqual(self.request(ENDPOINT + "/adapt", JOB, token=alice)[1]["remaining"], remaining)
+        with patch("resume.gemini_json") as provider:
+            self.assertEqual(self.request(endpoint, JOB, token=alice)[0], 429)
+            provider.assert_not_called()
+        self.assertEqual(self.request(ENDPOINT, token=bruno, username="bruno")[1]["remaining"], 5)
+        self.assertEqual(self.request(ENDPOINT, token=alice)[1]["text"], RESUME + "\nalice@example.test")
+
+        reviewed = {"text": letter["text"] + "\n\nCarta revisada por Alice."}
+        self.assertEqual(self.request(endpoint + "/pdf", reviewed)[0], 401)
+        self.assertEqual(self.request(endpoint + "/pdf", reviewed, token=bruno)[0], 403)
+        status, pdf = self.request(endpoint + "/pdf", reviewed, token=alice)
+        self.assertEqual(status, 200)
+        self.assertIn("Carta revisada por Alice.", PdfReader(io.BytesIO(pdf)).pages[0].extract_text())
+        self.assertEqual(self.request(ENDPOINT, token=alice)[1]["remaining"], 0)
+
+    def test_cover_letter_signature_prefers_resume_name_with_account_fallback(self):
+        alice = self.register("alice")
+        revision = None
+        for header, signature in (("Nome: Ana Júlia D’Ávila", "Ana Júlia D’Ávila"),
+                                  ("MARIA da Silva", "MARIA da Silva"),
+                                  ("Analista de Dados", "alice"),
+                                  ("CURRÍCULO PROFISSIONAL", "alice")):
+            with self.subTest(header=header):
+                status, saved = self.request(ENDPOINT, {
+                    "text": header + "\nExperiência com relatórios e planilhas.",
+                    "revision": revision,
+                }, token=alice)
+                self.assertEqual(status, 200)
+                revision = saved["revision"]
+                with patch("resume.gemini_json", return_value={"evidence": []}) as provider:
+                    status, letter = self.request(ENDPOINT + "/letter", JOB, token=alice)
+                self.assertEqual(status, 200)
+                self.assertTrue(letter["text"].endswith("\nAtenciosamente,\n" + signature))
+                self.assertNotIn(signature, str(provider.call_args.args[2]["curriculo"]))
+
+    def test_owner_cover_letter_is_private_and_not_limited_by_the_member_quota(self):
+        endpoint = "/api/resume/letter"
+        alice = self.register("alice")
+        headers = {"Authorization": "Basic " + base64.b64encode(b"jefferson:test-owner").decode()}
+        self.assertEqual(self.request(endpoint, JOB, token=alice)[0], 401)
+        with patch("resume.gemini_json", return_value={"evidence": [1]}) as provider, patch("member_resume.quota") as quota:
+            for _ in range(6):
+                status, letter = self.request(endpoint, JOB, headers=headers)
+                self.assertEqual(status, 200)
+                self.assertNotIn("remaining", letter)
+            self.assertEqual(provider.call_count, 6)
+            self.assertIn("Jerfferson", letter["text"])
+            self.assertNotIn("Jerfferson", str(provider.call_args.args[2]))
+            payload = {"text": letter["text"]}
+            self.assertEqual(self.request(endpoint + "/pdf", payload, token=alice)[0], 401)
+            self.assertEqual(self.request(endpoint + "/pdf", payload, headers=headers)[0], 200)
+            quota.assert_not_called()
+
     def test_concurrent_reservations_and_brasilia_midnight(self):
         with patch("member_resume.datetime") as clock:
             clock.now.side_effect = lambda zone: datetime(2026, 11, 12, 2, 59, tzinfo=timezone.utc).astimezone(zone)
