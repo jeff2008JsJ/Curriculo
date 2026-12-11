@@ -9,7 +9,7 @@ from zoneinfo import ZoneInfo
 
 from accounts import AccountError, member_path
 from cloudsync import Conflict, read_state, write_state
-from resume import gemini_json, make_pdf
+from resume import cover_letter_facts, cover_letter_text, gemini_json, make_pdf
 
 DAILY_LIMIT = 5
 MAX_PDF = 2 * 1024 * 1024
@@ -189,6 +189,13 @@ def adapt_resume(username, job, operation):
         return result["text"]
 
     return with_gemini(operation, adapt, "Gemini não concluiu a adaptação. Seu currículo original está salvo.")
+
+
+def generate_cover_letter(account, job, operation):
+    facts = cover_letter_facts(saved_resume(account["username"]).splitlines())
+    name = " ".join(account["name"].split())
+    return with_gemini(operation, lambda key: cover_letter_text(key, facts, job, name),
+                       "Gemini não concluiu a carta de apresentação. Tente novamente.")
 
 
 def validate_profile(payload):

@@ -1,3 +1,4 @@
+.cover-letter{margin-top:14px}.cover-letter textarea{width:100%;box-sizing:border-box;resize:vertical;color:var(--text);background:var(--surface);border:1px solid var(--border);border-radius:6px;font:inherit;padding:8px}.cover-letter-actions{display:flex;flex-wrap:wrap;gap:8px}
 :root {
   color-scheme: light;
   background: var(--bg);

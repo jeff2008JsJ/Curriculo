@@ -1,5 +1,6 @@
 import {accountRequest} from './account-form.js';
 import {confirmAction, dismissOnBackdrop} from './ui.js';
+import {coverLetterJob, createCoverLetter} from './cover-letter.js';
 
 const endpoint='/api/member/resume';
 const maxPdf=2*1024*1024;
@@ -27,6 +28,17 @@ export function createMemberResume(root) {
   let username=null, job=null, saved=null, remaining=null, limit=null, busy=false, version=0;
   const request=(path,body,owner)=>accountRequest(path,body,{account:owner,timeout:65000});
   const dirty=()=>Boolean(fields.pdf.files.length)||fields.text.value.trim()!==(saved?.text??'');
+  const letter=createCoverLetter(find('.cover-letter'),{
+    generate(){
+      if(busy||!saved?.text||dirty()||remaining===0||!job)return;
+      const body=coverLetterJob(job,description.value);
+      run('Gerando carta de apresentação…',owner=>request(endpoint+'/letter',body,owner),response=>{
+        remaining=response.remaining;letter.show(response.text);status.textContent='';
+      },message=>{status.textContent='';letter.message(message);});
+      letter.message('Gerando carta de apresentação…');
+    },
+    download:text=>accountRequest(endpoint+'/letter/pdf',{text},{account:username,pdf:true}),
+  });
   function render(){
     const locked=busy||!saved;
     close.disabled=busy;fields.text.disabled=locked;fields.pdf.disabled=locked;
@@ -36,14 +48,16 @@ export function createMemberResume(root) {
     draft.disabled=remaining===0;
     description.disabled=busy;
     adapt.disabled=locked||!saved.text||dirty()||remaining===0;
-    quota.textContent=remaining===null?'':`${remaining} de ${limit} tentativas de IA restantes hoje (horário de Brasília), compartilhadas entre montar e adaptar.`;
+    letter.setDisabled(adapt.disabled,locked);
+    quota.textContent=remaining===null?'':`${remaining} de ${limit} tentativas de IA restantes hoje (horário de Brasília), compartilhadas entre montar, adaptar e gerar cartas.`;
   }
   function reset(){
     version++;busy=false;saved=null;remaining=null;limit=null;job=null;
     form.reset();profile.reset();builder.open=false;description.value='';output.value='';result.hidden=true;status.textContent='';
+    letter.reset();
     render();
   }
-  async function run(message,action,onSuccess){
+  async function run(message,action,onSuccess,onError=message=>{status.textContent=message;}){
     const current=version, owner=username;
     busy=true;status.textContent=message;render();
     try{
@@ -53,7 +67,7 @@ export function createMemberResume(root) {
       if(current!==version)return;
       if(error.status===429)remaining=0;
       else if(Number.isInteger(error.remaining))remaining=error.remaining;
-      status.textContent=error.message;
+      onError(error.message);
     }finally{
       if(current===version){busy=false;render();}
     }
@@ -62,9 +76,9 @@ export function createMemberResume(root) {
     if(busy)return;
     const current=version;
     const filledProfile=[...new FormData(profile).values()].some(value=>value.trim());
-    if((dirty()||filledProfile)&&!await confirmAction({
+    if((dirty()||filledProfile||letter.hasText())&&!await confirmAction({
       title:'Fechar sem salvar?',
-      message:'Os dados do formulário e as edições não salvas serão descartados. Uma tentativa de IA já usada não será devolvida.',
+      message:'O conteúdo não salvo (incluindo a carta) será descartado. Uma tentativa de IA já usada não será devolvida.',
       action:'Descartar e fechar',
     }))return;
     if(current===version&&root.open)root.close();
@@ -130,7 +144,7 @@ export function createMemberResume(root) {
       if(!username||root.open)return;
       reset();job=target;
       find('#member-resume-job').hidden=!job;
-      find('#member-resume-target').textContent=job?`Adaptar para ${job.title} · ${job.company}`:'';
+      find('#member-resume-target').textContent=job?`Preparar candidatura: ${job.title} · ${job.company}`:'';
       root.showModal();
       run('Carregando seu currículo…',owner=>request(endpoint,undefined,owner),response=>{
         saved=response;remaining=response.remaining;limit=response.limit;fields.text.value=saved.text;
