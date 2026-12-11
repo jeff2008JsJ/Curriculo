@@ -16,7 +16,7 @@ function eventTarget(properties = {}) {
   };
 }
 
-function boot(saved, dark = false) {
+function boot(saved, dark = false, { scope, keys } = {}) {
   const mode = eventTarget();
   const base = eventTarget();
   const accent = eventTarget();
@@ -25,10 +25,10 @@ function boot(saved, dark = false) {
   const picker = eventTarget({ hidden: true, querySelector: selector => controls[selector] });
   const media = eventTarget({ matches: dark });
   const vars = new Map();
-  const root = { dataset: {}, style: { setProperty: (key, value) => vars.set(key, value), removeProperty: key => vars.delete(key) } };
+  const root = { dataset: { themeScope: scope }, style: { setProperty: (key, value) => vars.set(key, value), removeProperty: key => vars.delete(key) } };
   const document = eventTarget({ documentElement: root, querySelector: selector => selector === ".theme-picker" ? picker : null });
   const window = eventTarget();
-  const localStorage = {
+  const localStorage = keys ? { getItem: name => keys.get(name), setItem: (name, value) => keys.set(name, value) } : {
     getItem(name) { assert.equal(name, key); return saved; },
     setItem(name, value) { assert.equal(name, key); saved = value; },
   };
@@ -121,4 +121,29 @@ test("the destructive action uses a WCAG AA color pair on both base palettes", (
     const text = palette.match(/--red-fg: (#[\da-f]+)/)[1];
     assert.ok(contrast(text, background) >= 4.5);
   }
+});
+
+test("member and catalog themes stay separate from the owner and other accounts", () => {
+  const alice = "proximo-passo.member.alice.identity.v1.theme";
+  const bruno = "proximo-passo.member.bruno.identity.v1.theme";
+  const keys = new Map([[key, '{"mode":"dark"}'], [alice, '{"mode":"custom","base":"dark","accent":"#aa22ff"}']]);
+  const panel = boot(null, false, { scope: "member", keys });
+  assert.equal(panel.root.dataset.theme, "light");
+  panel.window.emit("proximo-passo:theme-scope", { detail: alice });
+  panel.document.emit("DOMContentLoaded");
+  assert.equal(panel.mode.value, "custom");
+  panel.window.emit("proximo-passo:theme-scope", { detail: bruno });
+  assert.equal(panel.root.dataset.theme, "light");
+  assert.equal(panel.mode.value, "");
+  panel.mode.value = "dark";
+  panel.mode.emit("change");
+  assert.equal(JSON.parse(keys.get(bruno)).mode, "dark");
+  assert.equal(JSON.parse(keys.get(alice)).mode, "custom");
+  assert.equal(keys.get(key), '{"mode":"dark"}');
+  const catalog = boot(null, false, { scope: "catalog", keys });
+  catalog.document.emit("DOMContentLoaded");
+  catalog.window.emit("proximo-passo:theme-scope", { detail: alice });
+  assert.equal(catalog.mode.value, "custom");
+  catalog.window.emit("proximo-passo:theme-scope", { detail: null });
+  assert.equal(catalog.mode.value, "");
 });

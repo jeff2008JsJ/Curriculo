@@ -212,6 +212,19 @@ class AccountTest(unittest.TestCase):
             alice = cookie.split(";", 1)[0].split("=", 1)[1]
             bruno_account, bruno = self.register("bruno")
             keys["bruno"] = bruno_account["key"]
+            status, headers, raw = request("/meu-painel")
+            self.assertEqual((status, headers["Location"], raw), (302, "/?entrar=1", b""))
+            self.assertNotIn("WWW-Authenticate", headers)
+            for path, token in (("/meu-painel", alice), ("/meu-painel/?username=alice", bruno)):
+                status, headers, page = request(path, cookie=token)
+                self.assertEqual((status, headers["Cache-Control"]), (200, "no-store"))
+                for marker in (b'Minhas vagas', b'/member-panel.js', b'id="member-resume-dialog"', b'id="delete-account-dialog"'):
+                    self.assertIn(marker, page)
+                for private in (b'Jefferson', b'/curriculo.pdf', b'/seed.js', b'/app.js', b'/manifest.webmanifest', b'id="resume-dialog"'):
+                    self.assertNotIn(private, page)
+                self.assertEqual(request(path, cookie=token, method="HEAD")[2], b"")
+            for asset in ("/member-panel.js", "/workspace.js", "/member-panel.css", "/styles.css"):
+                self.assertEqual(request(asset)[0], 200)
             for path in ("/painel", "/painel/", "/seed.js", "/app.js", "/resume-ui.js", "/curriculo.pdf", "/api/sync", "/api/jobs"):
                 self.assertNotIn(path, PUBLIC_ROUTES)
                 self.assertEqual(request(path, cookie=alice, account="alice")[0], 401, path)
@@ -228,6 +241,17 @@ class AccountTest(unittest.TestCase):
             self.assertNotIn(accounts.member_path("bruno"), self.blob.docs)
             self.assertNotIn(cloudsync.PATH, self.blob.docs)
             self.assertIsNone(json.loads(request("/api/member/sync?username=alice", cookie=bruno, account="bruno")[2])["state"])
+            job = dict.fromkeys(cloudsync.FIELDS, "")
+            job.update(id="alice-vaga", company="Empresa de Alice", title="Analista",
+                       notes="Nota particular de Alice", url="https://example.com/vaga",
+                       status="Entrevista", modalities=["Remoto"], skills=[], featured=False)
+            state = {**EMPTY, "jobs": [job], "sync": {"version": 1, "deleted": {},
+                     "clocks": {job["id"]: dict.fromkeys(cloudsync.FIELDS, [1, "test"])}}}
+            revision = json.loads(request("/api/member/sync", cookie=alice, account="alice")[2])["revision"]
+            self.assertEqual(request("/api/member/sync", {"state": state, "revision": revision}, cookie=alice, account="alice")[0], 200)
+            self.assertEqual(json.loads(request("/api/member/sync", cookie=alice, account="alice")[2])["state"]["jobs"], [job])
+            self.assertIsNone(json.loads(request("/api/member/sync", cookie=bruno, account="bruno")[2])["state"])
+            self.assertNotIn(b"Nota particular de Alice", request("/meu-painel", cookie=bruno)[2])
             self.assertEqual(request("/api/member/sync", {"state": EMPTY, "revision": None}, cookie=alice, account="alice")[0], 409)
             self.assertEqual(request("/api/account/login", payload, headers={"Sec-Fetch-Site": "cross-site"})[0], 403)
             self.assertEqual(request("/api/account", cookie=alice, headers={"Sec-Fetch-Site": "cross-site"})[0], 403)
@@ -235,6 +259,8 @@ class AccountTest(unittest.TestCase):
             self.assertEqual(request("/api/member/sync", cookie=alice, account="alice")[0], 401)
             auth = "Basic " + base64.b64encode(b"jefferson:owner-test-password").decode()
             self.assertEqual(request("/painel/", headers={"Authorization": auth})[0], 200)
+            self.assertEqual(request("/meu-painel", headers={"Authorization": auth})[0], 302)
+            self.assertNotIn(b"member-panel.js", request("/painel/", headers={"Authorization": auth})[2])
             delete = "/api/account/delete"
             password = {"password": PASSWORD}
             self.assertEqual(request(delete, password, headers={"Authorization": auth})[0], 401)

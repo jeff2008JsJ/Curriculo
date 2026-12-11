@@ -1,12 +1,15 @@
 (() => {
-  const key = "proximo-passo-theme";
+  const defaultKey = "proximo-passo-theme";
   const defaultAccent = "#2e75b6";
   const system = matchMedia("(prefers-color-scheme: dark)");
   const root = document.documentElement;
+  let key = root.dataset.themeScope === "member" ? null :
+    root.dataset.themeScope === "catalog" ? defaultKey + ".catalog" : defaultKey;
   const themeColor = document.querySelector('meta[name="theme-color"]');
   const systemBase = () => system.matches ? "dark" : "light";
 
   function readPreference() {
+    if (!key) return null;
     try {
       const saved = JSON.parse(localStorage.getItem(key));
       if (!["light", "dark", "custom"].includes(saved?.mode)) return null;
@@ -67,6 +70,13 @@
 
   applyTheme();
   system.addEventListener("change", () => { if (!preference) applyTheme(); });
+  let renderScope = () => {};
+  window.addEventListener("proximo-passo:theme-scope", event => {
+    key = event.detail ?? (root.dataset.themeScope === "catalog" ? defaultKey + ".catalog" : null);
+    preference = readPreference();
+    applyTheme();
+    renderScope();
+  });
 
   document.addEventListener("DOMContentLoaded", () => {
     const picker = document.querySelector(".theme-picker");
@@ -89,7 +99,7 @@
       applyTheme();
       renderPicker();
       try {
-        localStorage.setItem(key, JSON.stringify(preference));
+        if (key) localStorage.setItem(key, JSON.stringify(preference));
       } catch {
         // The theme still works for this page when storage is unavailable.
       }
@@ -117,6 +127,10 @@
       applyTheme();
       renderPicker();
     });
+    renderScope = () => {
+      picker.open = false;
+      renderPicker();
+    };
     renderPicker();
     picker.hidden = false;
   });
