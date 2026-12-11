@@ -5,17 +5,36 @@ export const CATALOG_CACHE_KEY='proximo-passo.catalog.feeds.v6';
 const SIX_HOURS=6*60*60*1000;
 const normalize=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\s+/g,' ').trim();
 
+function gupyFeedKey(value) {
+  const href=safeUrl(value);
+  if(!href)return null;
+  const url=new URL(href);
+  if(!url.hostname.endsWith('.gupy.io'))return null;
+  const match=url.pathname.match(/^\/(?:jobs?\/(\d{1,30})|candidates\/jobs\/(\d{1,30})\/apply)\/?$/);
+  return match?`feed-gupy-${match[1]||match[2]}`:null;
+}
+
 export function feedKeys(job, byLocation=false) {
   const url=new URL(safeUrl(job.url));
   for(const key of [...url.searchParams.keys()])if(/^(utm_|ref$|source$|gh_src$|jobBoardSource$)/i.test(key))url.searchParams.delete(key);
   url.hash='';url.searchParams.sort();
   const role=`role:${normalize(job.company)}|${normalize(job.title)}`;
-  return [job.id,`url:${url.href}`,byLocation?`${role}|${normalize(job.location)}`:role];
+  const keys=[job.id,`url:${url.href}`,byLocation?`${role}|${normalize(job.location)}`:role];
+  if(!byLocation)for(const link of [job.url,job.sourceUrl]){
+    const key=gupyFeedKey(link);
+    if(key && !keys.includes(key))keys.push(key);
+  }
+  return keys;
 }
 
 function mergeDiscoveredJobs(current, incoming, dismissedFeedKeys, prepare, catalog=false) {
   // Never update or remove existing records, even if the provider changes them.
   const blocked=new Set(dismissedFeedKeys);
+  if(!catalog)for(const key of dismissedFeedKeys){
+    if(!key.startsWith('url:'))continue;
+    const alias=gupyFeedKey(key.slice(4));
+    if(alias)blocked.add(alias);
+  }
   const known=new Set(current.flatMap(job=>feedKeys(job,catalog)));
   const added=[];
   let limited=false;

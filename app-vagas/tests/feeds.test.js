@@ -105,6 +105,20 @@ test('new Brazilian feeds keep applications, dismissals and synced tombstones in
   assert.deepEqual(saved.dismissedFeedKeys,current.dismissedFeedKeys);
 });
 
+test('Gupy listing URLs match edited applications and old apply-link dismissals',()=>{
+  const applyUrl='https://caju.gupy.io/candidates/jobs/12908433/apply';
+  const saved={...feed,id:'manual-caju',company:'Caju',title:'Cargo editado',url:applyUrl+'?jobBoardSource=gupy_public_page',
+    source:'',status:'Aplicada',notes:'Acompanhar',appliedAt:'2026-12-12T12:00:00Z'};
+  const listing={...feed,id:'feed-gupy-12908433',company:'Caju',title:'Analista de Dados',
+    url:'https://caju.gupy.io/jobs/12908433',source:'Gupy'};
+  assert.deepEqual(mergeFeedJobs([saved],[listing]).jobs,[saved]);
+  assert.equal(mergeFeedJobs([],[listing],feedKeys(saved)).added,0);
+  assert.equal(mergeFeedJobs([],[listing],[saved.id,`url:${applyUrl}`,'role:caju|cargo editado']).added,0);
+  const editedLink={...saved,url:'https://example.com/tracking',source:'Gupy',sourceUrl:applyUrl};
+  assert.deepEqual(mergeFeedJobs([editedLink],[listing]).jobs,[editedLink]);
+  assert.equal(mergeFeedJobs([{...saved,url:'https://example.com/jobs/12908433'}],[listing]).added,1);
+});
+
 test('Metalfrio, malformed rows and missing attribution are excluded without losing valid jobs',()=>{
   const merged=mergeFeedJobs(SEED_JOBS,[null,{}, {...feed,company:'Metalfrío'}, {...feed,source:''}, {...feed,url:'javascript:alert(1)'},feed]);
   assert.equal(merged.added,1);
