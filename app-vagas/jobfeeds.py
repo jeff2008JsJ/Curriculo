@@ -55,6 +55,8 @@ BRAZILIAN_STATES = set((
     "pa para pb paraiba pr parana pe pernambuco pi piaui rj rio-de-janeiro rn rio-grande-do-norte "
     "rs rio-grande-do-sul ro rondonia rr roraima sc santa-catarina sp sao-paulo se sergipe to tocantins"
 ).split())
+PROFILE_AREAS = {"Dados e BI", "Automação e Processos", "Desenvolvimento", "Logística/Operações"}
+SENIOR_TITLE = re.compile(r"\b(senior|sr|lead|staff|principal|director|diretora?|manager|gerente|head)\b")
 CACHE_SECONDS = 6 * 60 * 60  # Remotive recommends at most four requests/day.
 MAX_BYTES = 5_000_000
 CATALOG_WORKERS = 16
@@ -76,6 +78,19 @@ def text(value, limit=200):
 def eligible_location(location):
     # A remote job is not necessarily open to residents of Brazil.
     return bool(re.search(r"\b(brazil|brasil|worldwide|anywhere|global|latam|latin america|south america)\b", normalized(location)))
+
+
+def eligible_profile_role(company, title, url):
+    return ("metalfrio" not in normalized(" ".join((company, title, url)))
+            and not SENIOR_TITLE.search(normalized(title)))
+
+
+def eligible_brazilian_profile(job):
+    if job["area"] not in PROFILE_AREAS or not eligible_profile_role(job["company"], job["title"], job["url"]):
+        return False
+    if "Remoto" in job["modalities"]:
+        return True
+    return bool(re.fullmatch(r"sao[ -]paulo, (?:sp|sao[ -]paulo), brasil", normalized(job["location"])))
 
 
 def area_for(title):
@@ -296,13 +311,11 @@ def normalize_job(source, raw, *, catalog=False):
         return None
     if parsed.hostname != source_host:
         return None
-    if not catalog and "metalfrio" in normalized(" ".join((company, title, url))):
+    if not catalog and not eligible_profile_role(company, title, url):
         return None
     category = text(raw.get("category") if remotive else raw.get("jobIndustry"), 200)
     area = catalog_area_for(title, category) if catalog else area_for(title)
     if not company or not title or not raw.get("id") or not area or not eligible_location(location):
-        return None
-    if not catalog and re.search(r"\b(senior|sr|lead|staff|principal|director|manager|gerente|head)\b", normalized(title)):
         return None
     levels = raw.get("jobLevelSlugs") or []
     if not isinstance(levels, list):
@@ -395,7 +408,7 @@ def fetch_source(source):
     for item in payload[rows_key][:limit]:
         try:
             job = normalize_brazilian_job(source, item) if brazilian else normalize_job(source, item, catalog=True)
-            profile_eligible = bool(job and not brazilian and normalize_job(source, item))
+            profile_eligible = bool(job and (eligible_brazilian_profile(job) if brazilian else normalize_job(source, item)))
         except (ValueError, TypeError, AttributeError):
             job = None  # An invalid row must not discard other results.
         if job:
@@ -424,15 +437,18 @@ def source_result(source):
         return result
 
 
-def fill_catalog_jobs(payload, results):
+def fill_discovered_jobs(payload, results, *, catalog):
     # Match the HTTP JSON encoding and allow two bytes for each list separator.
     size = len(json.dumps(payload, ensure_ascii=False).encode("utf-8"))
     seen = set()
+    internal_fields = {"_profileEligible"} if catalog else {"_profileEligible", "pcd", "publishedAt"}
     for batch in zip_longest(*(result["jobs"] for result in results)):
         for row in batch:
             if row is None or row["id"] in seen:
                 continue
-            job = {k: v for k, v in row.items() if k != "_profileEligible"}
+            if not catalog and not row.get("_profileEligible", True):
+                continue
+            job = {k: v for k, v in row.items() if k not in internal_fields}
             job_size = len(json.dumps(job, ensure_ascii=False).encode("utf-8")) + 2
             if size + job_size > CATALOG_MAX_RESPONSE_BYTES:
                 continue
@@ -444,7 +460,8 @@ def fill_catalog_jobs(payload, results):
 
 
 def discover_jobs(*, catalog=False):
-    sources = (*SOURCES, *CATALOG_SOURCES) if catalog else tuple(SOURCES)
+    sources = (*SOURCES, *(source for source in CATALOG_SOURCES
+                            if catalog or source.startswith(("Gupy · ", "SmartRecruiters · "))))
     with ThreadPoolExecutor(max_workers=min(len(sources), CATALOG_WORKERS)) as pool:
         results = list(pool.map(source_result, sources))
     payload = {
@@ -452,9 +469,5 @@ def discover_jobs(*, catalog=False):
         "checkedAt": min((r["checkedAt"] for r in results if r["ok"]), default=datetime.now(timezone.utc).isoformat()),
         "refreshAfterSeconds": CACHE_SECONDS,
     }
-    if catalog:
-        fill_catalog_jobs(payload, results)
-    else:
-        payload["jobs"] = [{k: v for k, v in job.items() if k not in {"_profileEligible", "pcd", "publishedAt"}}
-                           for result in results for job in result["jobs"] if job.get("_profileEligible", True)]
+    fill_discovered_jobs(payload, results, catalog=catalog)
     return payload

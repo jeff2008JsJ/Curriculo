@@ -334,7 +334,7 @@ async function refreshJobs({manual=false}={}) {
     if(revision!==storageRevision || storageError){report('Sua lista mudou durante a consulta. Atualize novamente para usar a versão atual.');return;}
     // Read again at completion: edits/status changes made while waiting win.
     const current=loadState(localStorage,SEED_JOBS);
-    const merged=mergeFeedJobs(current.jobs,result.jobs,current.dismissedFeedKeys);
+    const merged=mergeFeedJobs(current.jobs,result.jobs,current.dismissedFeedKeys,{deleted:current.sync?.deleted});
     if(merged.added && !commit(merged.jobs,{dismissed:current.dismissedFeedKeys,discovery:true}))throw new Error('Não foi possível salvar as novas vagas. Seus dados anteriores foram mantidos.');
     const failed=result.sources.filter(source=>!source.ok).map(source=>source.name);
     const checked=new Date(result.checkedAt);
