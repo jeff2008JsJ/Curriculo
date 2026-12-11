@@ -1,4 +1,4 @@
-import {confirmAction} from './ui.js';
+import {confirmAction, dismissOnBackdrop} from './ui.js';
 import {STATUSES, AREAS, serializeJobs, parseBackupState, filterJobs, safeUrl, localDateFromTimestamp, applicationDateForStatus, updateJobStatus, deadlineDays, canApplyToJob} from './store.js';
 import {feedKeys, mergeCuratedJobs, mergeFeedJobs, requestFeeds} from './feeds.js';
 import {canonical, recordChanges, createSync} from './sync.js';
@@ -262,7 +262,7 @@ document.querySelectorAll('[data-view]').forEach(b=>b.addEventListener('click',(
 document.querySelectorAll('[data-stat]').forEach(b=>b.addEventListener('click',()=>{const status=b.dataset.stat;filters.view=status==='Todos'?'all':status==='Nova'?'new':status==='Entrevista'?'interviews':'applications';clearFilters();filters.status=status==='Aplicada'?status:'Todos';render();}));
 $('#clear-filters').addEventListener('click',clearFilters);$('#empty-clear').addEventListener('click',clearFilters);
 document.querySelectorAll('[data-close]').forEach(b=>b.addEventListener('click',()=>b.closest('dialog').close()));
-document.querySelectorAll('dialog').forEach(dialog=>dialog.addEventListener('click',event=>{if(event.target===dialog){const r=dialog.getBoundingClientRect();if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)dialog.close();}}));
+document.querySelectorAll('dialog:not(#member-resume-dialog)').forEach(dialog=>dismissOnBackdrop(dialog));
 $('#copy-message-modal').addEventListener('click',()=>{const job=jobs.find(j=>j.id===messageId);if(job)copyMessage(job);});
 $('#help-button').addEventListener('click',()=>$('#help-dialog').showModal());
 $('#mobile-help').addEventListener('click',()=>$('#help-dialog').showModal());
