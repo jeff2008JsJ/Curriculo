@@ -18,8 +18,10 @@ MAX_BODY = 100_000
 AI_SLOTS = threading.BoundedSemaphore(2)
 LETTER_LIMIT = 4000
 LEARNING_CONTEXT = re.compile(
-    r"\b(?:aprender|aprendendo|aprendizagem|aprendizado|estudando|em estudo|em curso|em andamento|"
-    r"cursando|pretendo|quero estudar|interesses?|interessad[oa]s?)\b",
+    r"\b(?:(?:quero|pretendo|desejo)\s+(?:aprender|estudar)|estudando|aprendendo|cursando|interesse\s+em)\b"
+    r"|^(?:metas?|objetivos?)\s*:"
+    r"|^em (?:curso|andamento)\s*:"
+    r"|\bem (?:curso|andamento)\b(?=\s*(?:[).;,•▪●]|$))",
     re.IGNORECASE,
 )
 RESUME_HEADINGS = {
@@ -223,17 +225,9 @@ def make_pdf(text, *, enforce_line_limits=True):
 
 def cover_letter_facts(lines):
     facts = []
-    learning_section = False
     for line in lines:
-        heading = line.strip().lstrip("# ").rstrip(":").strip().casefold()
-        if heading in RESUME_HEADINGS:
-            learning_section = False
-            continue
-        if LEARNING_CONTEXT.search(line) or re.match(r"^(?:metas?|objetivos?|estudos)\b", heading):
-            if ":" in line or len(heading.split()) <= 4:
-                learning_section = True
-            continue
-        if learning_section:
+        entry = line.strip().lstrip("#•▪●–- ")
+        if entry.rstrip(":").strip().casefold() in RESUME_HEADINGS or LEARNING_CONTEXT.search(entry):
             continue
         for part in re.split(r"(?<=[.!?])\s+|[•▪●]", line):
             fact = " ".join(part.split()).lstrip("•–- ").strip()
@@ -279,8 +273,7 @@ def generate_cover_letter(profile, job):
     if not key or not AI_SLOTS.acquire(blocking=False):
         return {"error": "A IA está indisponível no momento. Tente novamente."}
     try:
-        facts = cover_letter_facts(line for heading, lines in profile["sections"].items()
-                                   for line in (heading, *lines))
+        facts = cover_letter_facts(line for lines in profile["sections"].values() for line in lines)
         return {"text": cover_letter_text(key, facts, job, profile["name"])}
     except (OSError, ValueError, KeyError, IndexError, TypeError, AttributeError):
         return {"error": "Gemini não concluiu a carta de apresentação. Tente novamente."}

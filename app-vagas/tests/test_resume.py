@@ -116,9 +116,8 @@ class ResumeTest(unittest.TestCase):
             "Resumo": [
                 "Quero aprender: • Python • Docker",
                 "Em curso: Kubernetes",
-                "Objetivo",
-                "• Terraform",
-                "• AWS",
+                "Pretendo aprender: • Terraform",
+                "Meta: • AWS",
             ],
             "Conhecimentos Técnicos": ["SQL • Power BI"],
         }}
@@ -128,6 +127,18 @@ class ResumeTest(unittest.TestCase):
         self.assertIn("• SQL\n• Power BI", letter)
         for technology in ("Python", "Docker", "Kubernetes", "Terraform", "AWS"):
             self.assertNotIn(technology, letter)
+
+    def test_cover_letter_evidence_keeps_completed_machine_learning_work(self):
+        experience = "Implantei modelos de aprendizado de máquina."
+        self.assertEqual(resume.cover_letter_facts([experience]), [experience])
+
+    def test_cover_letter_evidence_skips_only_the_in_progress_course(self):
+        self.assertEqual(resume.cover_letter_facts([
+            "CURSOS E IDIOMAS",
+            "• Docker (em andamento)",
+            "• SQL concluído em 2024",
+            "• Inglês avançado",
+        ]), ["SQL concluído em 2024", "Inglês avançado"])
 
     def test_busy_slot_fills_without_provider(self):
         with patch.dict(os.environ, {"GEMINI_API_KEY": "unit-test-key"}), patch("resume.urllib.request.urlopen") as provider:
