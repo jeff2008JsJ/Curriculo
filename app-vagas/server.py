@@ -5,6 +5,7 @@ import base64
 import hmac
 import json
 import os
+import re
 import socket
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -25,6 +26,9 @@ FILES = {
     "/catalog.js": (PUBLIC / "catalog.js", "text/javascript; charset=utf-8"),
     "/account-form.js": (PUBLIC / "account-form.js", "text/javascript; charset=utf-8"),
     "/member-resume.js": (PUBLIC / "member-resume.js", "text/javascript; charset=utf-8"),
+    "/member-panel.js": (PUBLIC / "member-panel.js", "text/javascript; charset=utf-8"),
+    "/member-panel.css": (PUBLIC / "member-panel.css", "text/css; charset=utf-8"),
+    "/account-session.js": (PUBLIC / "account-session.js", "text/javascript; charset=utf-8"),
     "/catalog-state.js": (PUBLIC / "catalog-state.js", "text/javascript; charset=utf-8"),
     "/catalog.css": (PUBLIC / "catalog.css", "text/css; charset=utf-8"),
     "/theme.css": (PUBLIC / "theme.css", "text/css; charset=utf-8"),
@@ -37,6 +41,7 @@ FILES = {
     "/icon-192.png": (PUBLIC / "icon-192.png", "image/png"),
     "/icon-512.png": (PUBLIC / "icon-512.png", "image/png"),
     "/app.js": (PUBLIC / "app.js", "text/javascript; charset=utf-8"),
+    "/workspace.js": (PUBLIC / "workspace.js", "text/javascript; charset=utf-8"),
     "/store.js": (PUBLIC / "store.js", "text/javascript; charset=utf-8"),
     "/feeds.js": (PUBLIC / "feeds.js", "text/javascript; charset=utf-8"),
     "/sync.js": (PUBLIC / "sync.js", "text/javascript; charset=utf-8"),
@@ -48,16 +53,32 @@ FILES = {
     "/curriculo.pdf": (ROOT.parent / "curriculo.pdf", "application/pdf"),
 }
 
-# An explicit public allowlist: no profile seed, resume, AI, sync or private UI.
+# An explicit public allowlist: no owner seed, resume, AI, sync or private UI.
 PUBLIC_ROUTES = frozenset({
     "/", "/index.html", "/catalog.js", "/catalog-state.js", "/catalog.css", "/account-form.js", "/member-resume.js",
     "/theme.css", "/theme.js", "/cookie-notice.js",
+    "/styles.css", "/ios.css", "/workspace.js", "/member-panel.js", "/member-panel.css", "/account-session.js",
     "/store.js", "/feeds.js", "/ui.js", "/icon.svg", "/apple-touch-icon.png",
     "/icon-192.png", "/icon-512.png", "/manifest.webmanifest", "/api/catalog",
     "/sync.js", "/api/account", "/api/member/sync", "/api/member/resume", "/api/member/resume/pdf",
 })
+MEMBER_PANELS = {"/meu-painel", "/meu-painel/"}
+PANEL_SLOT = re.compile(rb"<!-- owner:([\w-]+) -->(.*?)<!-- /owner:\1 -->", re.DOTALL)
 MEMBER_RESUME_POST_ROUTES = {"/api/member/resume", "/api/member/resume/adapt", "/api/member/resume/draft"}
 MEMBER_POST_ROUTES = {"/api/account/register", "/api/account/login", "/api/account/logout", "/api/account/delete", "/api/member/sync"} | MEMBER_RESUME_POST_ROUTES
+
+
+def page_content(route, file):
+    data = file.read_bytes()
+    if route in MEMBER_PANELS:
+        slots = dict(PANEL_SLOT.findall((PUBLIC / "member-panel.html").read_bytes()))
+        data = PANEL_SLOT.sub(lambda slot: slots.get(slot[1], b""), data)
+        data = data.replace(b'<html lang="pt-BR">', b'<html lang="pt-BR" data-theme-scope="member">')
+    elif route in {"/painel", "/painel/"}:
+        data = PANEL_SLOT.sub(lambda slot: slot[2], data)
+    if route in MEMBER_PANELS | {"/", "/index.html"}:
+        data = data.replace(b"  <!-- member-dialogs -->", (PUBLIC / "member-dialogs.html").read_bytes().rstrip())
+    return data
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -203,7 +224,20 @@ class Handler(BaseHTTPRequestHandler):
 
     def serve(self, head):
         route = urlsplit(self.path).path
-        if route not in PUBLIC_ROUTES and not self.authorized():
+        if route in MEMBER_PANELS:
+            try:
+                current = accounts.session(self.headers.get("Cookie"))
+            except (accounts.AccountError, OSError, ValueError, KeyError, TypeError):
+                self.send_error(503, "Contas temporariamente indisponiveis")
+                return
+            if not current:
+                self.send_response(302)
+                self.send_header("Location", "/?entrar=1")
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+        elif route not in PUBLIC_ROUTES and not self.authorized():
             return
         if route in {"/api/account", "/api/member/sync", "/api/member/resume", "/api/member/resume/pdf"}:
             if self.headers.get("Sec-Fetch-Site") == "cross-site" or self.headers.get("X-Requested-With") != "ProximoPasso":
@@ -260,10 +294,10 @@ class Handler(BaseHTTPRequestHandler):
             return
         if route == "/healthz":
             data, mime = b"ok\n", "text/plain"
-        elif route in FILES:
-            file, mime = FILES[route]
+        elif route in FILES or route in MEMBER_PANELS:
+            file, mime = FILES["/painel" if route in MEMBER_PANELS else route]
             try:
-                data = file.read_bytes()
+                data = page_content(route, file)
             except OSError:
                 self.send_error(503, "Arquivo indisponivel")
                 return

@@ -4,6 +4,7 @@ export const MODALITIES = ['Remoto', 'Híbrido', 'Presencial'];
 export const PROFILE_AREAS = ['Dados e BI', 'Automação e Processos', 'Desenvolvimento', 'Logística/Operações'];
 export const AREAS = [...PROFILE_AREAS, 'Marketing e Comunicação', 'Vendas e Comercial', 'Atendimento e Suporte', 'Design', 'Finanças e Administração', 'Recursos Humanos', 'Outras áreas'];
 const MAX_JOBS = 2000;
+export const MAX_DISMISSAL_KEY_LENGTH = 2000;
 const SOURCE_HOSTS = {
   Remotive: host => host==='remotive.com',
   Jobicy: host => host==='jobicy.com',
@@ -112,7 +113,7 @@ export function parseBackupState(raw, {allowEmpty=false}={}) {
   const jobs=validateJobs(data.jobs);
   if(!allowEmpty && !jobs.length)throw new Error('O backup está vazio (0 vagas). Suas vagas não foram alteradas.');
   const dismissedFeedKeys=data.dismissedFeedKeys ?? [];
-  if(!Array.isArray(dismissedFeedKeys) || dismissedFeedKeys.length>10000 || dismissedFeedKeys.some(key=>typeof key!=='string' || key.length>2000))throw new Error('Histórico de exclusões inválido.');
+  if(!Array.isArray(dismissedFeedKeys) || dismissedFeedKeys.length>10000 || dismissedFeedKeys.some(key=>typeof key!=='string' || key.length>MAX_DISMISSAL_KEY_LENGTH))throw new Error('Histórico de exclusões inválido.');
   const result={jobs,dismissedFeedKeys:[...new Set(dismissedFeedKeys)]};
   if(data.sync!==undefined)result.sync=validateSync(data.sync);
   return result;

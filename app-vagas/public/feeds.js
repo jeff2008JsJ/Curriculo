@@ -1,9 +1,17 @@
-import {safeUrl, validateJobs} from './store.js';
+import {MAX_DISMISSAL_KEY_LENGTH, safeUrl, validateJobs} from './store.js';
 
 export const FEED_CACHE_KEY='jefferson.vagas.feeds.v2';
 export const CATALOG_CACHE_KEY='proximo-passo.catalog.feeds.v6';
 const SIX_HOURS=6*60*60*1000;
 const normalize=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\s+/g,' ').trim();
+
+function urlFeedKey(href) {
+  const key=`url:${href}`;
+  if(key.length<=MAX_DISMISSAL_KEY_LENGTH)return key;
+  let hash=0xcbf29ce484222325n;
+  for(const char of href)hash=BigInt.asUintN(64,(hash^BigInt(char.charCodeAt(0)))*0x100000001b3n);
+  return `url:fnv64:${hash.toString(16)}`;
+}
 
 function gupyFeedKey(value) {
   const href=safeUrl(value);
@@ -19,7 +27,7 @@ export function feedKeys(job, byLocation=false) {
   for(const key of [...url.searchParams.keys()])if(/^(utm_|ref$|source$|gh_src$|jobBoardSource$)/i.test(key))url.searchParams.delete(key);
   url.hash='';url.searchParams.sort();
   const role=`role:${normalize(job.company)}|${normalize(job.title)}`;
-  const keys=[job.id,`url:${url.href}`,byLocation?`${role}|${normalize(job.location)}`:role];
+  const keys=[job.id,urlFeedKey(url.href),byLocation?`${role}|${normalize(job.location)}`:role];
   if(!byLocation)for(const link of [job.url,job.sourceUrl]){
     const key=gupyFeedKey(link);
     if(key && !keys.includes(key))keys.push(key);

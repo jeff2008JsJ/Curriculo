@@ -1,5 +1,5 @@
 import {accountRequest} from './account-form.js';
-import {confirmAction} from './ui.js';
+import {confirmAction, dismissOnBackdrop} from './ui.js';
 
 const endpoint='/api/member/resume';
 const maxPdf=2*1024*1024;
@@ -71,6 +71,7 @@ export function createMemberResume(root) {
   }
   close.addEventListener('click',closeResume);
   root.addEventListener('cancel',event=>{event.preventDefault();closeResume();});
+  dismissOnBackdrop(root,closeResume);
   form.addEventListener('input',render);
   profile.addEventListener('submit',async event=>{
     event.preventDefault();

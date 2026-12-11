@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="pt-BR">
+<html lang="pt-BR" data-theme-scope="catalog">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -16,7 +16,7 @@
 </head>
 <body>
   <a class="skip-link" href="#catalog-main">Ir para as vagas</a>
-  <header class="site-header"><a class="brand" href="/" aria-label="Próximo passo, início"><span aria-hidden="true">↗</span> próximo passo</a><div class="account-links"><button id="open-account" class="text-button" type="button">Entrar / Criar conta</button><button id="logout" class="text-button" type="button" hidden>Sair</button><a class="private-link" href="/painel">Painel privado de Jefferson <span aria-hidden="true">↗</span></a>
+  <header class="site-header"><a class="brand" href="/" aria-label="Próximo passo, início"><span aria-hidden="true">↗</span> próximo passo</a><div class="account-links"><a class="button primary" id="my-panel" href="/meu-painel" hidden>Meu painel <span aria-hidden="true">↗</span></a><button id="open-account" class="text-button" type="button">Entrar / Criar conta</button><button id="logout" class="text-button" type="button" hidden>Sair</button><a class="private-link" href="/painel">Painel privado de Jefferson <span aria-hidden="true">↗</span></a>
     <details class="theme-picker" hidden>
       <summary>Tema</summary>
       <div class="theme-options">
@@ -80,52 +80,7 @@
     <button id="submit-account" class="button primary" type="submit">Entrar</button>
     <p class="muted">Guarde sua senha: ainda não há recuperação por e-mail. Jefferson: <a href="/painel">entre no seu painel privado</a> com a senha que você já utiliza. Vagas salvas sem conta permanecem separadas neste navegador.</p>
   </form></dialog>
-  <dialog id="delete-account-dialog" aria-labelledby="delete-account-title" aria-describedby="delete-account-note">
-    <form id="delete-account-form">
-      <h2 id="delete-account-title">Excluir minha conta</h2>
-      <p id="delete-account-note">Isso exclui suas vagas salvas na conta e seu currículo (inclusive o PDF), além de encerrar todas as suas sessões. Não é possível desfazer. Você pode continuar se candidatando sem conta.</p>
-      <label>Confirme sua senha<input name="password" type="password" required maxlength="128" autocomplete="current-password"></label>
-      <p id="delete-account-error" class="warning" role="alert" hidden></p>
-      <div class="delete-account-actions"><button id="cancel-delete-account" class="button secondary" type="button">Cancelar</button><button id="submit-delete-account" class="button danger" type="submit">Excluir minha conta</button></div>
-    </form>
-  </dialog>
-  <dialog id="member-resume-dialog" aria-labelledby="member-resume-title">
-    <div class="modal-heading"><h2 id="member-resume-title">Meu currículo</h2><button id="close-member-resume" class="icon-button" type="button" aria-label="Fechar">×</button></div>
-    <p id="member-resume-quota" role="status"></p>
-    <details id="member-resume-builder">
-      <summary>Montar com IA</summary>
-      <form id="member-profile-form">
-        <fieldset id="member-profile-fields" disabled>
-          <legend>Conte um pouco sobre seu perfil</legend>
-          <p>Informe seu objetivo e preencha pelo menos um campo profissional. O objetivo e os campos profissionais são enviados ao Google Gemini para organizar o rascunho. Nome, cidade e contato são incluídos no currículo sem serem enviados à IA.</p>
-          <label>Nome completo<input name="name" required maxlength="100" autocomplete="name"></label>
-          <label>Objetivo ou cargo desejado<input name="role" required maxlength="150" placeholder="Ex.: Assistente administrativo"></label>
-          <label>Cidade (opcional)<input name="city" maxlength="100" autocomplete="address-level2"></label>
-          <label>Contato (opcional)<input name="contact" maxlength="300" placeholder="E-mail, telefone ou LinkedIn"></label>
-          <label>Experiências<textarea name="experience" rows="3" maxlength="2500" placeholder="Cargo, empresa, período e atividades que realizou"></textarea></label>
-          <label>Formação<textarea name="education" rows="2" maxlength="1500"></textarea></label>
-          <label>Habilidades<textarea name="skills" rows="2" maxlength="1200"></textarea></label>
-          <label>Cursos e idiomas<textarea name="courses" rows="2" maxlength="1500"></textarea></label>
-          <button id="draft-member-resume" class="button primary" type="submit">Gerar rascunho</button>
-        </fieldset>
-      </form>
-    </details>
-    <p id="member-resume-status" role="status"></p>
-    <form id="member-resume-form">
-      <label>Cole ou edite seu currículo<textarea name="text" rows="5" maxlength="24000" autocomplete="off"></textarea></label>
-      <label>Ou envie um PDF<input type="file" name="pdf" accept=".pdf,application/pdf" aria-describedby="member-pdf-help"></label>
-      <p id="member-pdf-help">Até 2 MB e 12 páginas com texto, sem senha. Se selecionar um PDF, ele substitui o texto. Para PDF digitalizado, cole o texto.</p>
-      <button class="button secondary" type="submit" disabled>Salvar meu currículo</button>
-      <button id="download-member-resume" class="button secondary" type="button" disabled>Baixar PDF</button>
-    </form>
-    <section id="member-resume-job" hidden>
-      <h3 id="member-resume-target"></h3>
-      <label>Descrição da vaga (opcional)<textarea id="member-resume-description" rows="3" maxlength="12000" placeholder="Cole o anúncio para uma adaptação mais precisa"></textarea></label>
-      <p>Ao adaptar, o texto do currículo salvo e os dados da vaga são enviados ao Google Gemini. Revise o resultado antes de usar.</p>
-      <button id="adapt-member-resume" class="button primary" type="button" disabled>Adaptar currículo com IA</button>
-    </section>
-    <label id="member-resume-result" hidden>Currículo adaptado (selecione para copiar)<textarea rows="8" readonly></textarea></label>
-  </dialog>
+  <!-- member-dialogs -->
   <div id="toast" role="status" aria-live="polite" hidden></div>
   <noscript><p class="warning">Ative JavaScript para explorar as vagas e acompanhar candidaturas neste navegador.</p></noscript>
 </body>

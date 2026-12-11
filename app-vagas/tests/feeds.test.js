@@ -84,6 +84,20 @@ test('deleted items do not return after reload or backup restore; old backups re
   assert.deepEqual(legacy.dismissedFeedKeys,[]);
 });
 
+test('an accepted 2,000-character link can be dismissed, persisted and matched again',()=>{
+  const url=feed.url.padEnd(2000,'a');
+  const [job]=validateJobs([{...feed,url}]);
+  const disk=storage();
+  const remembered=feedKeys(job);
+  saveJobs(disk,[],{dismissedFeedKeys:remembered});
+  const state=loadState(disk,[]);
+  assert.deepEqual(state.jobs,[]);
+  assert.deepEqual(state.dismissedFeedKeys,remembered);
+  const renamed={...job,id:'feed-remotive-renamed',company:'Another company',title:'Another title',url:url+'?utm_source=test#apply'};
+  assert.equal(mergeFeedJobs([], [renamed],state.dismissedFeedKeys).added,0);
+  assert.equal(mergeFeedJobs([], [{...renamed,url:url.slice(0,-1)+'b'}],state.dismissedFeedKeys).added,1);
+});
+
 test('new Brazilian feeds keep applications, dismissals and synced tombstones intact',()=>{
   const gupy={...feed,id:'feed-gupy-17',company:'Empresa Gupy',title:'Analista de Dados',
     url:'https://empresa.gupy.io/jobs/17',source:'Gupy'};

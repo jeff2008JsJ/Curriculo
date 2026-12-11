@@ -89,12 +89,13 @@ export function mergeStates(left,right) {
   return bootstrap({jobs,dismissedFeedKeys:[...new Set([...a.dismissedFeedKeys,...b.dismissedFeedKeys])].sort(),sync:{version:1,clocks,deleted}});
 }
 
-export function createSync({read,write,status,seed,fetcher=fetch,endpoint='/api/sync',account}) {
+export function createSync({read,write,status,seed,fetcher=fetch,endpoint='/api/sync',account,onSessionRejected}) {
   let busy=false,pending=false,timer,configured=true,stopped=false;
   const headers={'X-Requested-With':'ProximoPasso','Content-Type':'application/json',...(account?{'X-Account':account}:{})};
   async function request(method,body){
     const response=await fetcher(endpoint,{method,headers,cache:'no-store',signal:AbortSignal.timeout(25000),...(body?{body:JSON.stringify(body)}:{})});
     if(response.status===409)return {conflict:true};
+    if(response.status===401||response.status===403)onSessionRejected?.();
     if(!response.ok)throw new Error('Nuvem indisponível');
     return response.json();
   }

@@ -1,0 +1,29 @@
+html:not([data-member-ready]) .sidebar nav,
+html:not([data-member-ready]) .sidebar-tip,
+html:not([data-member-ready]) .heading-actions,
+html:not([data-member-ready]) .theme-picker,
+html:not([data-member-ready]) main > :not(.page-heading, #member-loading) { display: none; }
+
+.profile > span:nth-child(2) { min-width: 0; overflow-wrap: anywhere; }
+.member-delete { color: var(--red); }
+#member-resume-dialog label, #delete-account-dialog label {
+  display: grid;
+  gap: 6px;
+  margin: 12px 0;
+}
+#member-resume-dialog p, #delete-account-dialog p {
+  line-height: 1.55;
+  margin: 10px 0;
+}
+#member-resume-builder, #member-resume-job { margin: 14px 0; }
+#member-profile-fields { margin-top: 10px; }
+#member-resume-dialog textarea, #member-resume-dialog input, #delete-account-dialog input { width: 100%; }
+#member-resume-dialog textarea, #member-resume-dialog input:not([type=file]), #delete-account-dialog input {
+  border: 1px solid var(--control-border);
+  border-radius: 6px;
+  padding: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+#delete-account-dialog .button.danger { background: var(--red); color: var(--red-fg); }
