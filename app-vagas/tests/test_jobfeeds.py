@@ -264,6 +264,8 @@ class BrazilianCatalogTest(unittest.TestCase):
             {**GUPY_ROW, **capital, "id": 22, "careerPageName": "Metalfrío"},
             {**GUPY_ROW, **capital, "id": 23, "name": "Analista de Dados Sênior"},
             {**GUPY_ROW, **capital, "id": 24, "jobUrl": "https://metalfrio.gupy.io/jobs/24"},
+            {**GUPY_ROW, **capital, "id": 25, "name": "Diretora de Logística"},
+            {**GUPY_ROW, **capital, "id": 26, "name": "Diretor de Logística"},
         ]
         smart = [{**SMART_ROW, "name": "Analista de Automação",
                   "location": {**SMART_ROW["location"], "city": "São Paulo", "region": "SP"}}]

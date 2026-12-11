@@ -56,7 +56,7 @@ BRAZILIAN_STATES = set((
     "rs rio-grande-do-sul ro rondonia rr roraima sc santa-catarina sp sao-paulo se sergipe to tocantins"
 ).split())
 PROFILE_AREAS = {"Dados e BI", "Automação e Processos", "Desenvolvimento", "Logística/Operações"}
-SENIOR_TITLE = re.compile(r"\b(senior|sr|lead|staff|principal|director|manager|gerente|head)\b")
+SENIOR_TITLE = re.compile(r"\b(senior|sr|lead|staff|principal|director|diretora?|manager|gerente|head)\b")
 CACHE_SECONDS = 6 * 60 * 60  # Remotive recommends at most four requests/day.
 MAX_BYTES = 5_000_000
 CATALOG_WORKERS = 16
