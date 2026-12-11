@@ -28,6 +28,18 @@ test('job search only applies on submission or an explicit field reset',()=>{
   assert.deepEqual(calls,[['dados',true],['',false]]);
 });
 
+test('job search sends draft edits to shortcuts without applying the list filter',()=>{
+  const input=new EventTarget(),form=new EventTarget(),drafts=[],applied=[];
+  form.querySelector=()=>input;
+  bindJobSearch(form,query=>applied.push(query),query=>drafts.push(query));
+  input.value='engenharia';
+  form.dispatchEvent(new Event('submit',{cancelable:true}));
+  input.value='estoque';
+  input.dispatchEvent(new Event('input'));
+  assert.deepEqual(drafts,['estoque']);
+  assert.deepEqual(applied,['engenharia']);
+});
+
 test('backdrop clicks use the supplied dismissal policy rather than closing directly',()=>{
   let click, requested=0, closed=0;
   const dialog={
