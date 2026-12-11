@@ -11,12 +11,12 @@ function storage(){const m=new Map();return {getItem:k=>m.get(k)??null,setItem:(
 test('um navegador novo carrega a seleção inicial e só acrescenta vagas diárias dentro do prazo',()=>{
   const initial=loadState(storage(),SEED_JOBS);
   assert.ok(initial.jobs.every(job=>!DAILY_JOBS.some(daily=>daily.id===job.id)));
-  const onVerificationDay=mergeCuratedJobs(initial.jobs,DAILY_JOBS,initial.dismissedFeedKeys,'2026-12-10');
+  const onVerificationDay=mergeCuratedJobs(initial.jobs,DAILY_JOBS,initial.dismissedFeedKeys,'2026-12-11');
   const added=onVerificationDay.jobs.slice(initial.jobs.length);
   assert.equal(added.length,DAILY_JOBS.length);
   assert.deepEqual([...new Set(added.map(job=>job.area))].sort(),[...PROFILE_AREAS].sort());
   assert.ok(added.every(job=>job.status==='Nova' && !job.appliedAt && job.message.length>200));
-  const later=mergeCuratedJobs(initial.jobs,DAILY_JOBS,initial.dismissedFeedKeys,'2027-02-23');
+  const later=mergeCuratedJobs(initial.jobs,DAILY_JOBS,initial.dismissedFeedKeys,'2027-02-26');
   assert.deepEqual(later.jobs,[...initial.jobs,...validateJobs(DAILY_JOBS.filter(job=>!job.deadline))]);
 });
 
@@ -24,10 +24,10 @@ test('a seleção diária acrescenta vagas ao histórico sem alterar inscriçõe
   const [first,dismissed,...remaining]=DAILY_JOBS;
   const existing=validateJobs([{...first,id:'manual-1',url:first.url+'?utm_source=manual',status:'Aplicada',notes:'Acompanhar',appliedAt:'2026-12-10T12:00:00Z'}]);
   const blocked=feedKeys(dismissed);
-  const merged=mergeCuratedJobs(existing,DAILY_JOBS,blocked,'2026-12-10');
+  const merged=mergeCuratedJobs(existing,DAILY_JOBS,blocked,'2026-12-11');
   assert.deepEqual(merged.jobs,[...existing,...validateJobs(remaining)]);
   assert.equal(merged.added,remaining.length);
-  assert.deepEqual(mergeCuratedJobs(merged.jobs,DAILY_JOBS,blocked,'2026-12-10'),{jobs:merged.jobs,added:0,limited:false});
+  assert.deepEqual(mergeCuratedJobs(merged.jobs,DAILY_JOBS,blocked,'2026-12-11'),{jobs:merged.jobs,added:0,limited:false});
 });
 
 test('uma seleção diária vazia, inválida, vencida ou da Metalfrio não muda as vagas salvas',()=>{
