@@ -27,9 +27,13 @@ export function dismissOnBackdrop(dialog, dismiss=()=>dialog.close()) {
 
 export function bindJobSearch(form, apply) {
   const input=form.querySelector('input[type="search"]');
-  input.addEventListener('input',()=>apply(input.value,{searchSubmitted:false}));
   form.addEventListener('submit',event=>{
     event.preventDefault();
     apply(input.value,{searchSubmitted:true});
+  });
+  form.addEventListener('reset',event=>{
+    event.preventDefault();
+    input.value='';
+    apply('',{searchSubmitted:false});
   });
 }
