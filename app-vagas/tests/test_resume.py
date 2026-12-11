@@ -111,6 +111,24 @@ class ResumeTest(unittest.TestCase):
         self.assertEqual(" ".join(evidence[3:]), experience)
         self.assertIn("• SQL\n• Python\n• Power BI", letter)
 
+    def test_cover_letter_does_not_detach_skills_from_learning_goals(self):
+        profile = {"name": "Pessoa Exemplo", "sections": {
+            "Resumo": [
+                "Quero aprender: • Python • Docker",
+                "Em curso: Kubernetes",
+                "Objetivo",
+                "• Terraform",
+                "• AWS",
+            ],
+            "Conhecimentos Técnicos": ["SQL • Power BI"],
+        }}
+        with patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}), patch("resume.gemini_json", return_value={"evidence": [1, 2]}) as provider:
+            letter = resume.generate_cover_letter(profile, JOB)["text"]
+        self.assertEqual(list(provider.call_args.args[2]["curriculo"].values()), ["SQL", "Power BI"])
+        self.assertIn("• SQL\n• Power BI", letter)
+        for technology in ("Python", "Docker", "Kubernetes", "Terraform", "AWS"):
+            self.assertNotIn(technology, letter)
+
     def test_busy_slot_fills_without_provider(self):
         with patch.dict(os.environ, {"GEMINI_API_KEY": "unit-test-key"}), patch("resume.urllib.request.urlopen") as provider:
             with patch("resume.AI_SLOTS.acquire", return_value=False):
