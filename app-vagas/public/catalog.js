@@ -2,7 +2,7 @@ import {AREAS, MODALITIES, STATUSES, safeUrl, serializeJobs, canApplyToJob} from
 import {mergeFeedJobs, requestFeeds} from './feeds.js';
 import {VISITOR_KEY, REMOTE_LOCATION, catalogLocationOptions, filterCatalogJobs, externalJobSearchLinks, memberKey, loadVisitorState, saveVisitorJobs, trackVisitorJob} from './catalog-state.js';
 import {recordChanges, createSync} from './sync.js';
-import {confirmAction} from './ui.js';
+import {bindJobSearch, confirmAction} from './ui.js';
 import {validateAccountFields, suggestUsername, accountRequest} from './account-form.js';
 import {createMemberResume} from './member-resume.js';
 import {ACCOUNT_EVENT, accountKey, clearMemberCache, setMemberTheme, signalAccountChange} from './account-session.js';
@@ -58,7 +58,7 @@ function renderExternalSearch() {
   const links=externalJobSearchLinks({...filters,cityLabel});
   for(const link of nav.querySelectorAll('[data-portal]'))link.href=links[link.dataset.portal];
 }
-function render() {
+function render({searchSubmitted=false}={}) {
   $('#catalog-count').textContent=catalog.length;$('#saved-count').textContent=state.jobs.length;
   const jobs=view==='saved'?state.jobs:catalog;
   renderLocationFilters(jobs);
@@ -72,7 +72,7 @@ function render() {
   $('#publication-field').hidden=view==='saved';
   $('#pcd-filter').hidden=view==='saved';
   $('#pcd-filter').setAttribute('aria-pressed',String(filters.pcdOnly));
-  $('#result-count').textContent=`${visible.length} ${visible.length===1?'vaga encontrada':'vagas encontradas'}`;
+  $('#result-count').textContent=`${searchSubmitted?'Busca concluída: ':''}${visible.length} ${visible.length===1?'vaga encontrada':'vagas encontradas'}`;
   $('#clear-filters').hidden=Object.keys(filters).every(key=>filters[key]===defaultFilters[key]);
   $('#empty-state').hidden=visible.length>0;
   $('#empty-title').textContent=view==='saved'&&!state.jobs.length?'Seu próximo passo começa com uma vaga.':'Nenhuma vaga com esses filtros.';
@@ -81,7 +81,7 @@ function render() {
 }
 $('#area-filter').innerHTML+=AREAS.map(area=>`<option>${escape(area)}</option>`).join('');
 $('#modality-filter').append(...MODALITIES.map(modality=>new Option(modality)));
-$('#search').addEventListener('input',event=>{filters.query=event.target.value;render();});
+bindJobSearch($('#job-search'),(query,feedback)=>{filters.query=query;render(feedback);});
 $('#pcd-filter').addEventListener('click',()=>{filters.pcdOnly=!filters.pcdOnly;render();});
 $('#area-filter').addEventListener('change',event=>{filters.area=event.target.value;render();});
 $('#modality-filter').addEventListener('change',event=>{filters.modality=event.target.value;render();});

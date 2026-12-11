@@ -1,4 +1,4 @@
-import {confirmAction, dismissOnBackdrop} from './ui.js';
+import {bindJobSearch, confirmAction, dismissOnBackdrop} from './ui.js';
 import {STATUSES, AREAS, serializeJobs, parseBackupState, filterJobs, safeUrl, localDateFromTimestamp, applicationDateForStatus, updateJobStatus, deadlineDays, canApplyToJob} from './store.js';
 import {feedKeys, mergeCuratedJobs, mergeFeedJobs, requestFeeds} from './feeds.js';
 import {canonical, recordChanges, createSync} from './sync.js';
@@ -92,7 +92,7 @@ function card(job) {
     </article>`;
 }
 
-function render() {
+function render({searchSubmitted=false}={}) {
   $('#stat-total').textContent = jobs.length;
   $('#nav-all').textContent = jobs.length;
   $('#total-badge').textContent=filterJobs(jobs,{view:filters.view}).length;
@@ -109,7 +109,7 @@ function render() {
   visible.sort((a,b) => sort === 'deadline' ? (a.deadline||'9999').localeCompare(b.deadline||'9999') : sort === 'recent' ? (b.publishedOn||'').localeCompare(a.publishedOn||'') : sort === 'company' ? a.company.localeCompare(b.company,'pt-BR') : Number(b.featured)-Number(a.featured));
   $('#job-list').innerHTML = visible.map(card).join('');
   $('#empty-state').hidden = visible.length > 0;
-  $('#result-count').textContent = `${visible.length} ${visible.length===1?'vaga encontrada':'vagas encontradas'}`;
+  $('#result-count').textContent = `${searchSubmitted?'Busca concluída: ':''}${visible.length} ${visible.length===1?'vaga encontrada':'vagas encontradas'}`;
   $('#list-heading').firstChild.textContent = filters.view === 'applications' ? 'Suas candidaturas ' : filters.view === 'interviews' ? 'Suas entrevistas ' : filters.view==='new'?'Novas vagas ':'Minhas vagas ';
   $('#list-subtitle').textContent = filters.view === 'applications' ? 'Acompanhe as oportunidades em que você já deu o primeiro passo.' : filters.view === 'interviews' ? 'Prepare-se para as conversas que podem abrir novas portas.' : filters.view==='new'?'Ao candidatar, a vaga vai para Candidaturas sem perder seu histórico.':'Todas as oportunidades salvas, em qualquer etapa.';
   $('#clear-filters').hidden = !(filters.query || filters.modality!=='Todas' || filters.status!=='Todos' || filters.area!=='Todas');
@@ -253,7 +253,7 @@ $('#job-form').addEventListener('submit',event=>{
 });
 
 $('#add-job').addEventListener('click',()=>openForm());
-$('#search').addEventListener('input',event=>{filters.query=event.target.value;render();});
+bindJobSearch($('#job-search'),(query,feedback)=>{filters.query=query;render(feedback);});
 $('#area-filter').addEventListener('change',event=>{filters.area=event.target.value;render();});
 $('#status-filter').addEventListener('change',event=>{filters.status=event.target.value;render();});
 $('#sort').addEventListener('change',render);

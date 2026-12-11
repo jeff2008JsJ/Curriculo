@@ -1,3 +1,7 @@
+.filters>.job-search-form{display:flex;flex:1 1 240px;align-items:center;gap:8px;min-width:0}
+.job-search-form .search-field{flex:1;min-width:0}
+.job-search-form .search-submit{flex:none;min-height:44px}
+@media(max-width:760px){.filters>.job-search-form{flex-basis:100%}}
 /* Discovery stays compact; details do not push the first mobile card down. */
 .feed-panel{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:16px;margin:0 0 20px;border:1px solid var(--border);border-radius:12px;background:var(--surface-alt)}
 .feed-panel>div{flex:1;min-width:180px}.feed-panel h2{font-size:16px;margin:0 0 4px}.feed-panel p{font-size:13px;line-height:1.5;margin:0;color:var(--text-muted)}.feed-panel button{min-height:44px}.feed-about{flex-basis:100%;font-size:13px}.feed-about summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--primary-action);text-decoration:underline}.feed-about p+p{margin-top:8px}.area-label a{color:inherit;text-decoration:underline}
