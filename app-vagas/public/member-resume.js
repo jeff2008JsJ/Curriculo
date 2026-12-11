@@ -76,7 +76,7 @@ export function createMemberResume(root) {
     if(busy)return;
     const current=version;
     const filledProfile=[...new FormData(profile).values()].some(value=>value.trim());
-    if((dirty()||filledProfile||letter.hasText())&&!await confirmAction({
+    if((dirty()||filledProfile||letter.hasText()||letter.edited())&&!await confirmAction({
       title:'Fechar sem salvar?',
       message:'O conteúdo não salvo (incluindo a carta) será descartado. Uma tentativa de IA já usada não será devolvida.',
       action:'Descartar e fechar',

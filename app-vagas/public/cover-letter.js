@@ -1,3 +1,5 @@
+import {confirmAction} from './ui.js';
+
 export function coverLetterJob({title, company, area, fit}, description) {
   return {job:{title,company,area,fit,description}};
 }
@@ -16,7 +18,8 @@ export function createCoverLetter(root, {generate, download}) {
   const button=selector=>root.querySelector(`[data-letter-${selector}]`);
   const generateButton=button('generate'), status=button('status'), result=button('result');
   const copy=button('copy'), pdf=button('download'), text=result.querySelector('textarea');
-  let version=0, exporting=false, blocked=false;
+  let version=0, exporting=false, blocked=false, original='';
+  const edited=()=>text.value!==original;
   function render(){
     const length=text.value.trim().length;
     copy.disabled=blocked||!length;
@@ -24,7 +27,16 @@ export function createCoverLetter(root, {generate, download}) {
     text.readOnly=blocked;
   }
   text.addEventListener('input',render);
-  generateButton.addEventListener('click',generate);
+  generateButton.addEventListener('click',async()=>{
+    const current=version;
+    if(generateButton.disabled)return;
+    if(edited()&&!await confirmAction({
+      title:'Gerar outra carta?',
+      message:'Uma nova carta substituirá suas edições. Se a IA falhar, seu texto será mantido.',
+      action:'Gerar outra carta',
+    }))return;
+    if(current===version&&!generateButton.disabled)generate();
+  });
   copy.addEventListener('click',async()=>{
     const current=version;
     try {
@@ -54,15 +66,16 @@ export function createCoverLetter(root, {generate, download}) {
   });
   return {
     reset(){
-      version++;exporting=false;result.hidden=true;text.value='';status.textContent='';render();
+      version++;exporting=false;result.hidden=true;original='';text.value='';status.textContent='';render();
     },
     setDisabled(disabled, locked){
       blocked=locked;generateButton.disabled=disabled;render();
     },
     hasText:()=>Boolean(text.value.trim()),
+    edited,
     message:value=>{status.textContent=value;},
     show(value){
-      text.value=value;result.hidden=false;
+      text.value=value;original=text.value;result.hidden=false;
       status.textContent='Carta pronta. Revise, copie ou baixe o PDF.';
       render();
     },

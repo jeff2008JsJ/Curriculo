@@ -262,7 +262,7 @@ document.querySelectorAll('[data-view]').forEach(b=>b.addEventListener('click',(
 document.querySelectorAll('[data-stat]').forEach(b=>b.addEventListener('click',()=>{const status=b.dataset.stat;filters.view=status==='Todos'?'all':status==='Nova'?'new':status==='Entrevista'?'interviews':'applications';clearFilters();filters.status=status==='Aplicada'?status:'Todos';render();}));
 $('#clear-filters').addEventListener('click',clearFilters);$('#empty-clear').addEventListener('click',clearFilters);
 document.querySelectorAll('[data-close]').forEach(b=>b.addEventListener('click',()=>b.closest('dialog').close()));
-document.querySelectorAll('dialog:not(#member-resume-dialog)').forEach(dialog=>dismissOnBackdrop(dialog));
+document.querySelectorAll('dialog:not(#member-resume-dialog, #resume-dialog)').forEach(dialog=>dismissOnBackdrop(dialog));
 $('#copy-message-modal').addEventListener('click',()=>{const job=jobs.find(j=>j.id===messageId);if(job)copyMessage(job);});
 $('#help-button').addEventListener('click',()=>$('#help-dialog').showModal());
 $('#mobile-help').addEventListener('click',()=>$('#help-dialog').showModal());

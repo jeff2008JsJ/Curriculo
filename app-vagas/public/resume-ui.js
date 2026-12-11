@@ -1,5 +1,5 @@
 // Only our same-origin server talks to Gemini. No key or provider SDK ships here.
-import {confirmAction} from './ui.js';
+import {confirmAction, dismissOnBackdrop} from './ui.js';
 import {coverLetterJob, createCoverLetter} from './cover-letter.js';
 const $ = selector => document.querySelector(selector);
 const drafts = new Map();
@@ -155,4 +155,17 @@ $('#resume-text').addEventListener('input',()=>{
   // Keep edits in this tab while allowing regeneration to detect manual changes.
   const previous=drafts.get(draftKey(activeJob));if(previous){previous.edited=true;previous.text=$('#resume-text').value;}
 });
-$('#resume-dialog').addEventListener('close',()=>{++requestVersion;controller?.abort();remember();activeJob=null;letter.reset();});
+const dialog=$('#resume-dialog');
+async function closeResume(){
+  const version=requestVersion;
+  if(letter.edited()&&!await confirmAction({
+    title:'Fechar sem salvar?',
+    message:'As edições da carta de apresentação serão descartadas.',
+    action:'Descartar e fechar',
+  }))return;
+  if(version===requestVersion&&dialog.open)dialog.close();
+}
+$('#close-resume').addEventListener('click',closeResume);
+dialog.addEventListener('cancel',event=>{event.preventDefault();closeResume();});
+dismissOnBackdrop(dialog,closeResume);
+dialog.addEventListener('close',()=>{++requestVersion;controller?.abort();remember();activeJob=null;letter.reset();});
