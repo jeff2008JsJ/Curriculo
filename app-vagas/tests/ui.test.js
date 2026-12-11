@@ -2,8 +2,21 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 globalThis.document={createElement:()=>({setAttribute(){}}),body:{append(){}}};
-const {dismissOnBackdrop}=await import('../public/ui.js');
+const {bindJobSearch,dismissOnBackdrop}=await import('../public/ui.js');
 delete globalThis.document;
+
+test('job search filters on input and applies the current value on form submission without navigating',()=>{
+  const input=new EventTarget(),form=new EventTarget(),calls=[];
+  form.querySelector=()=>input;
+  bindJobSearch(form,(query,feedback)=>calls.push([query,feedback.searchSubmitted]));
+  input.value='engenharia';
+  input.dispatchEvent(new Event('input'));
+  input.value='dados';
+  const submit=new Event('submit',{cancelable:true});
+  form.dispatchEvent(submit);
+  assert.equal(submit.defaultPrevented,true);
+  assert.deepEqual(calls,[['engenharia',false],['dados',true]]);
+});
 
 test('backdrop clicks use the supplied dismissal policy rather than closing directly',()=>{
   let click, requested=0, closed=0;

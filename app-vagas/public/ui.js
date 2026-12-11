@@ -24,3 +24,12 @@ export function dismissOnBackdrop(dialog, dismiss=()=>dialog.close()) {
     if(event.clientX<left||event.clientX>right||event.clientY<top||event.clientY>bottom)dismiss();
   });
 }
+
+export function bindJobSearch(form, apply) {
+  const input=form.querySelector('input[type="search"]');
+  input.addEventListener('input',()=>apply(input.value,{searchSubmitted:false}));
+  form.addEventListener('submit',event=>{
+    event.preventDefault();
+    apply(input.value,{searchSubmitted:true});
+  });
+}
