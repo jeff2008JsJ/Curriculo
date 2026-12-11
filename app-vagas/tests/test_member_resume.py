@@ -210,7 +210,7 @@ class MemberResumeTest(unittest.TestCase):
         self.assertEqual(self.request(endpoint, JOB, token=alice)[0], 422)
         self.assertEqual(self.request(ENDPOINT, {"text": RESUME + "\nalice@example.test", "revision": None}, token=alice)[0], 200)
         self.assertEqual(self.request(ENDPOINT, {"text": BRUNO, "revision": None}, token=bruno, username="bruno")[0], 200)
-        with patch("resume.gemini_json", return_value={"evidence": [2]}) as provider:
+        with patch("resume.gemini_json", return_value={"evidence": [1]}) as provider:
             status, letter = self.request(endpoint, {**JOB, "text": BRUNO, "username": "bruno"}, token=alice)
             self.assertEqual((status, letter["remaining"]), (200, 4))
             self.assertIn(JOB["job"]["title"], letter["text"])
@@ -241,6 +241,26 @@ class MemberResumeTest(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertIn("Carta revisada por Alice.", PdfReader(io.BytesIO(pdf)).pages[0].extract_text())
         self.assertEqual(self.request(ENDPOINT, token=alice)[1]["remaining"], 0)
+
+    def test_cover_letter_signature_prefers_resume_name_with_account_fallback(self):
+        alice = self.register("alice")
+        revision = None
+        for header, signature in (("Nome: Ana Júlia D’Ávila", "Ana Júlia D’Ávila"),
+                                  ("MARIA da Silva", "MARIA da Silva"),
+                                  ("Analista de Dados", "alice"),
+                                  ("CURRÍCULO PROFISSIONAL", "alice")):
+            with self.subTest(header=header):
+                status, saved = self.request(ENDPOINT, {
+                    "text": header + "\nExperiência com relatórios e planilhas.",
+                    "revision": revision,
+                }, token=alice)
+                self.assertEqual(status, 200)
+                revision = saved["revision"]
+                with patch("resume.gemini_json", return_value={"evidence": []}) as provider:
+                    status, letter = self.request(ENDPOINT + "/letter", JOB, token=alice)
+                self.assertEqual(status, 200)
+                self.assertTrue(letter["text"].endswith("\nAtenciosamente,\n" + signature))
+                self.assertNotIn(signature, str(provider.call_args.args[2]["curriculo"]))
 
     def test_owner_cover_letter_is_private_and_not_limited_by_the_member_quota(self):
         endpoint = "/api/resume/letter"
