@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {DAILY_JOBS,SEED_JOBS} from '../public/seed.js';
 import {PROFILE_AREAS,loadState,saveJobs,serializeJobs,parseBackupState,validateJobs} from '../public/store.js';
 import {feedKeys,mergeCuratedJobs,mergeFeedJobs,requestFeeds,FEED_CACHE_KEY} from '../public/feeds.js';
+import {recordChanges} from '../public/sync.js';
 
 const feed={...SEED_JOBS[0],id:'feed-remotive-1',company:'Nova empresa',title:'Junior Data Analyst',url:'https://remotive.com/remote-jobs/1',source:'Remotive',message:'',notes:'',status:'Nova',appliedAt:''};
 const payload={jobs:[feed],sources:[{name:'Remotive',ok:true},{name:'Jobicy',ok:true}],checkedAt:'2026-12-09T12:00:00Z'};
@@ -97,6 +98,41 @@ test('an accepted 2,000-character link can be dismissed, persisted and matched a
   assert.equal(mergeFeedJobs([], [{...renamed,url:url.slice(0,-1)+'b'}],state.dismissedFeedKeys).added,1);
 });
 
+test('new Brazilian feeds keep applications, dismissals and synced tombstones intact',()=>{
+  const gupy={...feed,id:'feed-gupy-17',company:'Empresa Gupy',title:'Analista de Dados',
+    url:'https://empresa.gupy.io/jobs/17',source:'Gupy'};
+  const smart={...feed,id:'feed-smartrecruiters-27',company:'Empresa Smart',title:'Auxiliar de Logística',
+    url:'https://jobs.smartrecruiters.com/Board/27',source:'SmartRecruiters',updatedAt:''};
+  const existing={...gupy,status:'Entrevista',appliedAt:'2026-12-10T12:00:00Z',notes:'Minha nota'};
+  const tombstoned={...gupy,id:'feed-gupy-18',url:'https://empresa.gupy.io/jobs/18',title:'Desenvolvedora'};
+  const dismissed={...smart,id:'feed-smartrecruiters-28',url:'https://jobs.smartrecruiters.com/Board/28',title:'Analista de BI'};
+  const before={jobs:[existing,tombstoned],dismissedFeedKeys:feedKeys(dismissed)};
+  const next=recordChanges(before,{...before,jobs:[existing]},[],Date.now(),'test');
+  const disk=storage();
+  saveJobs(disk,next.jobs,next);
+  const current=loadState(disk,[]);
+  const merged=mergeFeedJobs(current.jobs,[gupy,smart,tombstoned,dismissed],current.dismissedFeedKeys,{deleted:current.sync.deleted});
+  assert.deepEqual(merged.jobs,[...current.jobs,...validateJobs([smart])]);
+  assert.equal(merged.added,1);
+  const saved=recordChanges(current,{...current,jobs:merged.jobs},[],Date.now(),'test',{discovery:true});
+  assert.deepEqual(saved.sync.deleted,current.sync.deleted);
+  assert.deepEqual(saved.dismissedFeedKeys,current.dismissedFeedKeys);
+});
+
+test('Gupy listing URLs match edited applications and old apply-link dismissals',()=>{
+  const applyUrl='https://caju.gupy.io/candidates/jobs/12908433/apply';
+  const saved={...feed,id:'manual-caju',company:'Caju',title:'Cargo editado',url:applyUrl+'?jobBoardSource=gupy_public_page',
+    source:'',status:'Aplicada',notes:'Acompanhar',appliedAt:'2026-12-12T12:00:00Z'};
+  const listing={...feed,id:'feed-gupy-12908433',company:'Caju',title:'Analista de Dados',
+    url:'https://caju.gupy.io/jobs/12908433',source:'Gupy'};
+  assert.deepEqual(mergeFeedJobs([saved],[listing]).jobs,[saved]);
+  assert.equal(mergeFeedJobs([],[listing],feedKeys(saved)).added,0);
+  assert.equal(mergeFeedJobs([],[listing],[saved.id,`url:${applyUrl}`,'role:caju|cargo editado']).added,0);
+  const editedLink={...saved,url:'https://example.com/tracking',source:'Gupy',sourceUrl:applyUrl};
+  assert.deepEqual(mergeFeedJobs([editedLink],[listing]).jobs,[editedLink]);
+  assert.equal(mergeFeedJobs([{...saved,url:'https://example.com/jobs/12908433'}],[listing]).added,1);
+});
+
 test('Metalfrio, malformed rows and missing attribution are excluded without losing valid jobs',()=>{
   const merged=mergeFeedJobs(SEED_JOBS,[null,{}, {...feed,company:'Metalfrío'}, {...feed,source:''}, {...feed,url:'javascript:alert(1)'},feed]);
   assert.equal(merged.added,1);
@@ -118,6 +154,19 @@ test('cache reuses successful responses for six hours, then fetches again',async
   assert.equal(calls,1);
   await requestFeeds(disk,fetcher,1000+6*60*60*1000);
   assert.equal(calls,2);
+});
+
+test('private feed ignores the old remote-only cache and uses the existing authenticated endpoint',async()=>{
+  const disk=storage();
+  disk.setItem('jefferson.vagas.feeds.v1',JSON.stringify({savedAt:1000,data:payload}));
+  const result=await requestFeeds(disk,async(url,options)=>{
+    assert.equal(url,'/api/jobs');
+    assert.equal(options.headers['X-Requested-With'],'ProximoPasso');
+    assert.notEqual(options.credentials,'omit');
+    return {ok:true,json:async()=>payload};
+  },2000);
+  assert.equal(result.localCache,undefined);
+  assert.ok(disk.getItem(FEED_CACHE_KEY));
 });
 
 test('a warm server response does not extend the browser cache beyond six hours from the source check',async()=>{
