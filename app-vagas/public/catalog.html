@@ -46,7 +46,10 @@
       <div class="filters">
         <div class="search search-tools">
           <form id="job-search" class="job-search-form" role="search" aria-label="Buscar vagas no catálogo">
-            <label>Buscar<input id="search" type="search" placeholder="Cargo, empresa ou habilidade…"></label>
+            <div class="job-search-field">
+              <label>Buscar<input id="search" type="search" placeholder="Cargo, empresa ou habilidade…"></label>
+              <button class="search-clear" type="reset" aria-label="Limpar busca">×</button>
+            </div>
             <button class="button primary search-submit" type="submit">Buscar</button>
           </form>
           <button id="pcd-filter" class="button secondary pcd-filter" type="button" aria-pressed="false">Vagas PCD</button>

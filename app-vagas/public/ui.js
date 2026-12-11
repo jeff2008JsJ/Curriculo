@@ -25,11 +25,16 @@ export function dismissOnBackdrop(dialog, dismiss=()=>dialog.close()) {
   });
 }
 
-export function bindJobSearch(form, apply) {
+export function bindJobSearch(form, apply, onDraft) {
   const input=form.querySelector('input[type="search"]');
-  input.addEventListener('input',()=>apply(input.value,{searchSubmitted:false}));
+  if(onDraft)input.addEventListener('input',()=>onDraft(input.value));
   form.addEventListener('submit',event=>{
     event.preventDefault();
     apply(input.value,{searchSubmitted:true});
+  });
+  form.addEventListener('reset',event=>{
+    event.preventDefault();
+    input.value='';
+    apply('',{searchSubmitted:false});
   });
 }

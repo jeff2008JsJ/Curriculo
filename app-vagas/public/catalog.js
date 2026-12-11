@@ -50,12 +50,12 @@ function renderLocationFilters(jobs) {
   city.replaceChildren(new Option(placeholder,''),...cities.map(({value,label})=>new Option(label,value)));
   city.value=filters.city;
 }
-function renderExternalSearch() {
+function renderExternalSearch(query=$('#search').value) {
   const nav=$('#external-search');
   nav.hidden=view==='saved';
   if(nav.hidden)return;
   const cityLabel=filters.city?$('#city-filter').selectedOptions[0].text:'';
-  const links=externalJobSearchLinks({...filters,cityLabel});
+  const links=externalJobSearchLinks({...filters,query,cityLabel});
   for(const link of nav.querySelectorAll('[data-portal]'))link.href=links[link.dataset.portal];
 }
 function render({searchSubmitted=false}={}) {
@@ -81,7 +81,7 @@ function render({searchSubmitted=false}={}) {
 }
 $('#area-filter').innerHTML+=AREAS.map(area=>`<option>${escape(area)}</option>`).join('');
 $('#modality-filter').append(...MODALITIES.map(modality=>new Option(modality)));
-bindJobSearch($('#job-search'),(query,feedback)=>{filters.query=query;render(feedback);});
+bindJobSearch($('#job-search'),(query,feedback)=>{filters.query=query;render(feedback);},renderExternalSearch);
 $('#pcd-filter').addEventListener('click',()=>{filters.pcdOnly=!filters.pcdOnly;render();});
 $('#area-filter').addEventListener('change',event=>{filters.area=event.target.value;render();});
 $('#modality-filter').addEventListener('change',event=>{filters.modality=event.target.value;render();});
