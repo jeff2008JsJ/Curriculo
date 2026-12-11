@@ -125,6 +125,7 @@ class FeedTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 jobfeeds.fetch_source("Jobicy")
 
+    @patch("jobfeeds.CATALOG_SOURCES", {})
     def test_cache_six_hours_and_partial_failure_keep_successful_source(self):
         def fetched(name):
             if name == "Jobicy":
@@ -141,6 +142,7 @@ class FeedTest(unittest.TestCase):
         self.assertNotIn("private details", json.dumps(second))
         self.assertEqual(second["refreshAfterSeconds"], 21600)
 
+    @patch("jobfeeds.CATALOG_SOURCES", {})
     def test_total_failure_is_distinct_from_success_with_zero_matches(self):
         with patch("jobfeeds.fetch_source", side_effect=OSError("offline")):
             self.assertFalse(any(s["ok"] for s in jobfeeds.discover_jobs()["sources"]))
@@ -238,7 +240,7 @@ class BrazilianCatalogTest(unittest.TestCase):
         endpoints = {key: jobfeeds.CATALOG_SOURCES[key] for key in sources}
         with patch("jobfeeds.CATALOG_SOURCES", endpoints), patch("jobfeeds.urlopen", side_effect=upstream) as fetch:
             self.assertEqual(jobfeeds.discover_jobs()["jobs"], [])
-            self.assertEqual(fetch.call_count, 2)
+            self.assertEqual(fetch.call_count, 6)
             catalog = jobfeeds.discover_jobs(catalog=True)
             self.assertEqual(fetch.call_count, 6)
             self.assertEqual(jobfeeds.discover_jobs()["jobs"], [])
@@ -250,6 +252,47 @@ class BrazilianCatalogTest(unittest.TestCase):
         self.assertEqual(catalog["jobs"][0]["location"], "Curitiba, Paraná, Brasil")
         self.assertEqual(catalog["jobs"][1]["url"], "https://jobs.smartrecruiters.com/Expeditors/744000166429984")
         self.assertTrue(all(job["verifiedOn"] == "" for job in catalog["jobs"]))
+
+    def test_profile_uses_brazilian_providers_filters_area_and_location_and_shares_catalog_cache(self):
+        capital = {"city": "sao-paulo", "state": "sao-paulo"}
+        gupy = [
+            {**GUPY_ROW, **capital},
+            {**GUPY_ROW, "id": 18, "name": "Analista de Dados", "workplaceType": "remote"},
+            {**GUPY_ROW, "id": 19, "city": "Campinas", "state": "SP"},
+            {**GUPY_ROW, "id": 20, "city": "São Paulo", "state": "PR"},
+            {**GUPY_ROW, **capital, "id": 21, "name": "Analista Financeiro"},
+            {**GUPY_ROW, **capital, "id": 22, "careerPageName": "Metalfrío"},
+            {**GUPY_ROW, **capital, "id": 23, "name": "Analista de Dados Sênior"},
+            {**GUPY_ROW, **capital, "id": 24, "jobUrl": "https://metalfrio.gupy.io/jobs/24"},
+        ]
+        smart = [{**SMART_ROW, "name": "Analista de Automação",
+                  "location": {**SMART_ROW["location"], "city": "São Paulo", "region": "SP"}}]
+        jobicy = [{"id": 71, "url": "https://jobicy.com/jobs/71", "jobTitle": "Software Developer",
+                   "companyName": "Example", "jobGeo": "Anywhere"}]
+        endpoints = {name: jobfeeds.CATALOG_SOURCES[name] for name in
+                     (GUPY_SOURCE, "Gupy · São Paulo (capital) · logística", SMART_SOURCE, jobfeeds.PANDAPE_SOURCE)}
+        responses = {**{url: {"data": gupy} for name, url in endpoints.items() if name.startswith("Gupy")},
+                     endpoints[SMART_SOURCE]: {"content": smart},
+                     jobfeeds.SOURCES["Remotive"]: {"jobs": [RAW]}, jobfeeds.SOURCES["Jobicy"]: {"jobs": jobicy}}
+
+        def upstream(request, **kwargs):
+            data = responses.get(request.full_url)
+            return io.BytesIO(json.dumps(data).encode() if data else b'<div id="VacancyList"></div>')
+
+        with patch("jobfeeds.CATALOG_SOURCES", endpoints), patch("jobfeeds.urlopen", side_effect=upstream) as fetch:
+            profile = jobfeeds.discover_jobs()
+            self.assertEqual(fetch.call_count, 5)
+            catalog = jobfeeds.discover_jobs(catalog=True)
+            self.assertEqual(fetch.call_count, 6)
+        self.assertTrue(all(source["ok"] for source in profile["sources"]))
+        self.assertNotIn(jobfeeds.PANDAPE_SOURCE, {source["name"] for source in profile["sources"]})
+        self.assertCountEqual([job["id"] for job in profile["jobs"]],
+                              ["feed-remotive-123", "feed-jobicy-71", "feed-gupy-17",
+                               "feed-gupy-18", "feed-smartrecruiters-744000166429984"])
+        self.assertEqual({job["area"] for job in profile["jobs"]}, jobfeeds.PROFILE_AREAS)
+        self.assertEqual({job["modalities"][0] for job in profile["jobs"]}, {"Remoto", "Híbrido", "Presencial"})
+        self.assertTrue(all(not ({"_profileEligible", "pcd", "publishedAt"} & job.keys()) for job in profile["jobs"]))
+        self.assertEqual(sum(job["source"] == "Gupy" for job in catalog["jobs"]), len(gupy))
 
     def test_filters_non_brazilian_expired_and_talent_pool_rows(self):
         for change in ({"state": "Lisboa"}, {"state": ""},
