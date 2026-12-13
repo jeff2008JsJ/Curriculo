@@ -13,6 +13,7 @@ export function validateAccountFields(values, mode) {
   const errors = {};
   const username = typeof values.username === 'string' ? values.username.trim().toLowerCase() : '';
   const password = typeof values.password === 'string' ? values.password : '';
+  const ownerLogin = mode === 'login' && username === 'jefferson';
   if (mode === 'register' && (typeof values.name !== 'string' || !values.name.trim() || [...values.name.trim()].length > 80 || /[\x00-\x1f]/.test(values.name))) {
     errors.name = 'Informe seu nome, com até 80 caracteres. Pode usar espaços e acentos.';
   }
@@ -20,13 +21,13 @@ export function validateAccountFields(values, mode) {
     errors.username = 'Escolha um nome de usuário para entrar na conta, como ana_silva.';
   } else if (!/^[a-z][a-z0-9_-]{2,29}$/.test(username)) {
     errors.username = 'Use de 3 a 30 letras sem acento, números, _ ou -. Comece por uma letra e não use espaços.';
-  } else if (RESERVED.has(username)) {
-    errors.username = username === 'jefferson' ? 'O usuário jefferson é do painel privado. Use o link do painel ou escolha outro usuário.' : 'Este nome de usuário é reservado. Escolha outro.';
+  } else if (RESERVED.has(username) && !ownerLogin) {
+    errors.username = 'Este nome de usuário é reservado. Escolha outro.';
   }
   const length = [...password].length;
   if (mode === 'register' && (length < 6 || length > 128)) {
     errors.password = 'Use uma senha de 6 a 128 caracteres. Uma frase com espaços também vale.';
-  } else if (mode !== 'register' && (!length || length > 128)) {
+  } else if (mode !== 'register' && (!length || (!ownerLogin && length > 128))) {
     errors.password = !length ? 'Informe sua senha.' : 'A senha deve ter até 128 caracteres.';
   }
   return errors;

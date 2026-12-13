@@ -6,7 +6,10 @@ import hmac
 import json
 import os
 import re
+import secrets
 import socket
+import time
+from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
@@ -71,6 +74,8 @@ PUBLIC_ROUTES = frozenset({
     "/termos", "/privacidade", "/legal.css", "/social-preview.png",
 })
 MEMBER_PANELS = {"/meu-painel", "/meu-painel/"}
+OWNER_USERNAME = "jefferson"
+OWNER_SESSION = re.compile(r"jefferson\.([0-9]{1,12})\.([0-9a-f]{32})\.([0-9a-f]{64})")
 PANEL_SLOT = re.compile(rb"<!-- owner:([\w-]+) -->(.*?)<!-- /owner:\1 -->", re.DOTALL)
 MEMBER_LETTER = "/api/member/resume/letter"
 OWNER_LETTER = "/api/resume/letter"
@@ -78,6 +83,23 @@ LETTER_PDF_ROUTES = {MEMBER_LETTER + "/pdf", OWNER_LETTER + "/pdf"}
 MEMBER_RESUME_POST_ROUTES = {"/api/member/resume", "/api/member/resume/adapt", "/api/member/resume/draft", MEMBER_LETTER, MEMBER_LETTER + "/pdf"}
 MEMBER_PIX_ROUTES = {"/api/member/pix", "/api/member/pix/status"}
 MEMBER_POST_ROUTES = {"/api/account/register", "/api/account/login", "/api/account/logout", "/api/account/delete", "/api/member/sync"} | MEMBER_RESUME_POST_ROUTES | MEMBER_PIX_ROUTES
+
+
+def sign_owner_session(session, password):
+    return hmac.digest(password.encode("utf-8"), b"proximo-passo:owner-session:v1:" + session.encode("ascii"), "sha256").hex()
+
+
+def valid_owner_session(cookie_header, password):
+    cookie = SimpleCookie()
+    try:
+        cookie.load(cookie_header or "")
+        token = cookie[accounts.COOKIE].value
+    except (CookieError, KeyError):
+        return False
+    match = OWNER_SESSION.fullmatch(token)
+    if not match or int(match[1]) <= time.time():
+        return False
+    return hmac.compare_digest(match[3], sign_owner_session(token.rsplit(".", 1)[0], password))
 
 
 def page_content(route, file):
@@ -108,8 +130,9 @@ class Handler(BaseHTTPRequestHandler):
                 self.json_reply(503, {"error": "Configure APP_PASSWORD na Vercel e publique novamente."})
                 return False
             return True  # Local loopback or the authenticated Devin App proxy.
-        expected = b"Basic " + base64.b64encode(("jefferson:" + password).encode("utf-8"))
-        if hmac.compare_digest(self.headers.get("Authorization", "").encode("utf-8"), expected):
+        expected = b"Basic " + base64.b64encode((OWNER_USERNAME + ":" + password).encode("utf-8"))
+        if (hmac.compare_digest(self.headers.get("Authorization", "").encode("utf-8"), expected)
+                or valid_owner_session(self.headers.get("Cookie"), password)):
             return True
         self.send_response(401)
         self.send_header("WWW-Authenticate", 'Basic realm="Proximo passo", charset="UTF-8"')
@@ -118,14 +141,14 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         return False
 
-    def reply(self, status, data, mime="application/json; charset=utf-8", filename=None, cookie=None):
+    def reply(self, status, data, mime="application/json; charset=utf-8", filename=None, cookie=None, secure_cookie=False):
         self.send_response(status)
         self.send_header("Content-Type", mime)
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
         if cookie is not None:
-            secure = "; Secure" if self.require_password or os.environ.get("VERCEL") == "1" else ""
+            secure = "; Secure" if secure_cookie or self.require_password or os.environ.get("VERCEL") == "1" else ""
             self.send_header("Set-Cookie", f"{accounts.COOKIE}={cookie}; Path=/; HttpOnly; SameSite=Lax; Max-Age={accounts.SESSION_SECONDS if cookie else 0}{secure}")
         if filename:
             self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
@@ -136,8 +159,16 @@ class Handler(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError):
             pass
 
-    def json_reply(self, status, value, cookie=None):
-        self.reply(status, json.dumps(value, ensure_ascii=False).encode("utf-8"), cookie=cookie)
+    def json_reply(self, status, value, cookie=None, secure_cookie=False):
+        self.reply(status, json.dumps(value, ensure_ascii=False).encode("utf-8"), cookie=cookie, secure_cookie=secure_cookie)
+
+    def sign_in_owner(self, payload):
+        password = os.environ.get("APP_PASSWORD", "")
+        supplied = payload.get("password")
+        if not password or not isinstance(supplied, str) or not hmac.compare_digest(supplied.encode("utf-8"), password.encode("utf-8")):
+            raise accounts.AccountError("Usuário ou senha inválidos.", 401)
+        session = f"{OWNER_USERNAME}.{int(time.time()) + accounts.SESSION_SECONDS}.{secrets.token_hex(16)}"
+        self.json_reply(200, {"redirect": "/painel"}, cookie=f"{session}.{sign_owner_session(session, password)}", secure_cookie=True)
 
     def member(self):
         current = accounts.session(self.headers.get("Cookie"))
@@ -195,9 +226,13 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError("Requisição incompleta.")
             payload = json.loads(raw)
             if route in {"/api/account/register", "/api/account/login"}:
-                action = accounts.register if route.endswith("register") else accounts.login
-                account, token = action(payload)
-                self.json_reply(200, {"account": account}, cookie=token)
+                registering = route.endswith("register")
+                if (not registering and isinstance(payload, dict) and isinstance(payload.get("username"), str)
+                        and payload["username"].strip().lower() == OWNER_USERNAME):
+                    self.sign_in_owner(payload)
+                else:
+                    account, token = (accounts.register if registering else accounts.login)(payload)
+                    self.json_reply(200, {"account": account, "redirect": "/meu-painel"}, cookie=token)
             elif route == "/api/account/logout":
                 accounts.logout(self.headers.get("Cookie"))
                 self.json_reply(200, {"account": None}, cookie="")

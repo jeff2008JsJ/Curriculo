@@ -197,10 +197,10 @@ const accountFields=['name','username','password'];
 let usernameEdited=false;
 const accountInput=field=>$('#account-form').elements.namedItem(field);
 function updateUsernameSuggestion(){
-  const register=$('#account-mode').value==='register';
+  const mode=$('#account-mode').value,register=mode==='register';
   if(register&&!usernameEdited)accountInput('username').value=suggestUsername(accountInput('name').value);
   const username=accountInput('username').value.trim().toLowerCase();
-  const valid=username&&!validateAccountFields({username,password:'valid!'},'login').username;
+  const valid=username&&!validateAccountFields({username,password:'valid!'},mode).username;
   $('#account-username-preview').hidden=!register||!valid;
   $('#account-username-preview').textContent=valid?'Seu login será: '+username:'';
 }
@@ -219,6 +219,7 @@ $('#account-mode').addEventListener('change',()=>{
   $('#account-form [name="name"]').required=register;
   const password=$('#account-form [name="password"]');password.autocomplete=register?'new-password':'current-password';
   password.minLength=register?6:1;
+  if(register)password.maxLength=128;else password.removeAttribute('maxlength');
   updateUsernameSuggestion();
   $('#submit-account').textContent=register?'Criar minha conta':'Entrar';
 });
@@ -249,10 +250,9 @@ $('#account-form').addEventListener('submit',async event=>{
   accountBusy=true;$('#submit-account').disabled=true;
   try{
     const result=await accountRequest('/api/account/'+mode,values);
-    switchAccount(result.account);event.target.reset();usernameEdited=false;$('#account-mode').dispatchEvent(new Event('change'));$('#account-dialog').close();
+    event.target.reset();usernameEdited=false;$('#account-mode').dispatchEvent(new Event('change'));$('#account-dialog').close();
     signalAccountChange();
-    if(new URLSearchParams(location.search).get('entrar')==='1'){location.replace('/meu-painel');return;}
-    notify('Conta conectada. Suas vagas são privadas e separadas das outras pessoas.');
+    location.replace(result.redirect);
   }catch(error){
     $('#account-error').textContent=error.message;$('#account-error').hidden=false;
     if(mode==='register'&&error.status===409){fieldError('username',error.message);accountInput('username').focus();}
