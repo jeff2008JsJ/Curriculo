@@ -22,6 +22,10 @@ PUBLIC = ROOT / "public"
 FILES = {
     "/": (PUBLIC / "catalog.html", "text/html; charset=utf-8"),
     "/index.html": (PUBLIC / "catalog.html", "text/html; charset=utf-8"),
+    "/termos": (PUBLIC / "termos.html", "text/html; charset=utf-8"),
+    "/privacidade": (PUBLIC / "privacidade.html", "text/html; charset=utf-8"),
+    "/legal.css": (PUBLIC / "legal.css", "text/css; charset=utf-8"),
+    "/social-preview.png": (PUBLIC / "social-preview.png", "image/png"),
     "/painel": (PUBLIC / "index.html", "text/html; charset=utf-8"),
     "/painel/": (PUBLIC / "index.html", "text/html; charset=utf-8"),
     "/catalog.js": (PUBLIC / "catalog.js", "text/javascript; charset=utf-8"),
@@ -64,6 +68,7 @@ PUBLIC_ROUTES = frozenset({
     "/store.js", "/feeds.js", "/ui.js", "/icon.svg", "/apple-touch-icon.png",
     "/icon-192.png", "/icon-512.png", "/manifest.webmanifest", "/api/catalog",
     "/sync.js", "/api/account", "/api/member/sync", "/api/member/resume", "/api/member/resume/pdf", "/api/pix",
+    "/termos", "/privacidade", "/legal.css", "/social-preview.png",
 })
 MEMBER_PANELS = {"/meu-painel", "/meu-painel/"}
 PANEL_SLOT = re.compile(rb"<!-- owner:([\w-]+) -->(.*?)<!-- /owner:\1 -->", re.DOTALL)

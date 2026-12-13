@@ -69,9 +69,23 @@ def request(method, path, payload=None):
 try:
     password = os.environ.pop("APP_PASSWORD")
     try:
-        for path in ("/theme.js", "/theme.css", "/cover-letter.js"):
+        for path in ("/theme.js", "/theme.css", "/cover-letter.js", "/termos", "/privacidade", "/legal.css", "/social-preview.png"):
             assert request("GET", path)[0] == 200
         assert request("GET", "/cookie-notice.js")[0] == 200
+        status, headers, preview = request("GET", "/social-preview.png")
+        assert headers["Content-Type"] == "image/png"
+        assert preview[:8] == b'\x89PNG\r\n\x1a\n'
+        assert int.from_bytes(preview[16:20], 'big') == 1200
+        assert int.from_bytes(preview[20:24], 'big') == 630
+        assert preview == Path("app-vagas/public/social-preview.png").read_bytes()
+        catalog = request("GET", "/")[2].decode()
+        assert 'href="/painel"' not in catalog and 'Jefferson' not in catalog
+        assert 'property="og:image" content="https://proximo-passo-one.vercel.app/social-preview.png"' in catalog
+        assert 'name="twitter:card" content="summary_large_image"' in catalog
+        for legal in ("/termos", "/privacidade"):
+            page = request("GET", legal)[2].decode()
+            assert 'mailto:jeff2008jl@gmail.com' in page
+            assert 'href="/"' in page
         with patch("resume.urllib.request.urlopen") as provider:
             for method, path, payload in (("GET", "/painel", None), ("HEAD", "/seed.js", None), ("POST", "/api/resume", {"job": {"company": "Exemplo", "title": "Analista de Dados"}})):
                 assert request(method, path, payload)[0] == 503
