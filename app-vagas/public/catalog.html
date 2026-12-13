@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#1f3a5f">
-  <meta name="description" content="Explore vagas remotas de várias áreas e acompanhe suas oportunidades no seu próprio navegador, sem cadastro.">
+  <meta name="description" content="Encontre vagas presenciais, híbridas e remotas no Brasil. Salve oportunidades, organize candidaturas e dê seu próximo passo, de graça.">
   <title>Próximo passo · Explore oportunidades</title>
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -15,8 +15,8 @@
   <script type="module" src="/catalog.js"></script>
 </head>
 <body>
-  <a class="skip-link" href="#catalog-main">Ir para as vagas</a>
-  <header class="site-header"><a class="brand" href="/" aria-label="Próximo passo, início"><span aria-hidden="true">↗</span> próximo passo</a><div class="account-links"><a class="button primary" id="my-panel" href="/meu-painel" hidden>Meu painel <span aria-hidden="true">↗</span></a><button id="open-account" class="text-button" type="button">Entrar / Criar conta</button><button id="logout" class="text-button" type="button" hidden>Sair</button><a class="private-link" href="/painel">Painel privado de Jefferson <span aria-hidden="true">↗</span></a>
+  <a class="skip-link" href="#oportunidades">Ir para as vagas</a>
+  <header class="site-header"><a class="brand" href="/" aria-label="Próximo passo, início"><span aria-hidden="true">↗</span> próximo passo</a><nav class="site-nav" aria-label="Navegação principal"><a href="#oportunidades">Vagas</a><a href="#como-funciona">Como funciona</a><a href="#planos">Planos</a></nav><div class="account-links"><a class="button primary" id="my-panel" href="/meu-painel" hidden>Meu painel <span aria-hidden="true">↗</span></a><button id="open-account" class="text-button" type="button">Entrar / Criar conta</button><button id="logout" class="text-button" type="button" hidden>Sair</button><a class="private-link" href="/painel">Painel privado de Jefferson <span aria-hidden="true">↗</span></a>
     <details class="theme-picker" hidden>
       <summary>Tema</summary>
       <div class="theme-options">
@@ -30,7 +30,30 @@
     </details>
   </div></header>
   <main id="catalog-main" tabindex="-1">
-    <section class="hero"><div><p class="eyebrow">OPORTUNIDADES, SEM COMPLICAÇÃO</p><h1>Seu próximo passo<br>pode estar aqui.</h1><p>Explore vagas de várias áreas, salve o que interessa e acompanhe suas candidaturas. Sem cadastro, no seu ritmo.</p></div><div class="hero-aside"><span class="hero-symbol" aria-hidden="true">↗</span><strong>Um link para compartilhar.<br>Um caminho para cada pessoa.</strong><button id="share-catalog" class="button secondary" type="button">Copiar link do catálogo</button></div></section>
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="hero-copy"><p class="eyebrow"><span class="status-dot" aria-hidden="true"></span> SUA CARREIRA EM MOVIMENTO</p><h1 id="hero-title">Grandes mudanças<br>começam com um<br><em>próximo passo.</em></h1><p>Uma nova oportunidade. Um recomeço. Explore vagas de várias áreas e organize sua busca em um só lugar.</p><div class="hero-actions"><a class="button hero-cta" href="#oportunidades">Encontrar minha próxima vaga <span aria-hidden="true">↗</span></a><a class="hero-link" href="#planos">Conhecer os planos <span aria-hidden="true">→</span></a></div><p class="hero-note">Grátis para explorar. Sem cartão. No seu ritmo.</p></div>
+      <div class="hero-visual" aria-label="Explore, organize e prepare-se para o próximo passo">
+        <div class="journey-orbit" aria-hidden="true"></div><span class="journey-arrow" aria-hidden="true">↗</span>
+        <div class="journey-card journey-explore"><span class="journey-icon" aria-hidden="true">⌕</span><div><small>01 / DESCUBRA</small><strong>Oportunidades que<br>abrem caminhos.</strong><span class="journey-tags">Remoto · Híbrido · Presencial</span></div></div>
+        <div class="journey-card journey-save"><span class="journey-icon" aria-hidden="true">✓</span><div><small>02 / ORGANIZE</small><strong>Sua busca, no seu controle.</strong><span class="journey-tags">Salve e acompanhe candidaturas</span></div></div>
+        <div class="journey-caption"><span aria-hidden="true">✦</span> O próximo capítulo é seu.</div>
+      </div>
+    </section>
+    <section id="como-funciona" class="how-it-works" aria-label="Como funciona">
+      <div><span class="step-number">01</span><p><strong>Encontre possibilidades</strong><span>Várias áreas e fontes em uma só busca.</span></p></div>
+      <div><span class="step-number">02</span><p><strong>Salve o que faz sentido</strong><span>Explore e salve mesmo sem cadastro.</span></p></div>
+      <div><span class="step-number">03</span><p><strong>Acompanhe sua jornada</strong><span>Organize cada candidatura no seu espaço.</span></p></div>
+    </section>
+    <section id="planos" class="plans-section" aria-labelledby="plans-title">
+      <div class="section-intro"><div><p class="eyebrow">SEU MOMENTO, SEU PRÓXIMO PASSO</p><h2 id="plans-title">Comece grátis.<br>Cresça no seu tempo.</h2></div><p>O essencial já está aqui. Estamos preparando novas possibilidades para quem busca uma vaga e para quem quer divulgar oportunidades.</p></div>
+      <div class="plan-grid">
+        <article class="plan-card"><div class="plan-label"><span class="plan-icon" aria-hidden="true">↗</span><span class="plan-badge available">Disponível hoje</span></div><h3>Essencial</h3><p class="plan-description">Para dar o primeiro passo e organizar sua busca.</p><p class="plan-price">Grátis <span>sem cartão</span></p><ul><li>Busca e filtros no catálogo público</li><li>Vagas salvas e acompanhamento</li><li>Conta opcional com sincronização</li><li>Currículo privado e IA na conta: 5 tentativas/dia</li></ul><a class="button primary" href="#oportunidades">Explorar vagas grátis <span aria-hidden="true">↗</span></a></article>
+        <article class="plan-card plan-featured"><div class="plan-label"><span class="plan-icon" aria-hidden="true">✦</span><span class="plan-badge">Em planejamento</span></div><h3>Carreira Plus</h3><p class="plan-description">Uma proposta de apoio extra para a sua jornada.</p><p class="plan-price plan-pending">Valor a definir</p><ul><li>Proposta: mais recursos de preparação</li><li>Possível ampliação do uso de IA</li><li>Recursos e limites ainda em definição</li><li>Não altera o que você já usa hoje</li></ul><button class="button secondary" type="button" disabled>Em breve · ainda não disponível</button></article>
+        <article class="plan-card"><div class="plan-label"><span class="plan-icon" aria-hidden="true">▤</span><span class="plan-badge">Em planejamento</span></div><h3>Para empresas</h3><p class="plan-description">Uma futura vitrine para conectar talentos e oportunidades.</p><p class="plan-price plan-pending">Valor a definir</p><ul><li>Proposta: divulgação de vagas em destaque</li><li>Espaços patrocinados identificados</li><li>Formato e condições ainda em definição</li><li>Sem acesso aos dados privados das contas</li></ul><button class="button secondary" type="button" disabled>Em breve · ainda não disponível</button></article>
+      </div>
+      <p class="plans-notice"><strong>Sem cobrança e sem mudanças na sua conta.</strong> Esta é uma prévia dos planos futuros: não há assinatura, pagamento por Pix ou cartão nem renovação automática. Cadastros, vagas salvas, currículos e limites atuais continuam como estão.</p>
+      <details class="plans-faq"><summary>Já tenho cadastro. Preciso fazer alguma coisa?</summary><p>Não. Continue entrando com o mesmo usuário e senha. Seu acompanhamento, currículo e cota de IA não mudam. O painel privado de Jefferson continua separado e com o mesmo acesso. Nenhum plano é ativado automaticamente.</p></details>
+    </section>
     <section class="cookie-notice" aria-labelledby="cookie-notice-title" hidden>
       <div>
         <h2 id="cookie-notice-title">Cookies e armazenamento local</h2>
@@ -39,6 +62,7 @@
       </div>
       <button type="button" class="cookie-notice-dismiss">Entendi</button>
     </section>
+    <div id="oportunidades" class="catalog-intro" tabindex="-1"><p class="eyebrow">ENCONTRE O SEU CAMINHO</p><h2>Seu futuro tem muitas possibilidades.</h2><p>Filtre, descubra e salve. A próxima oportunidade começa na sua busca.</p></div>
     <nav class="view-tabs" aria-label="Catálogo e acompanhamento"><button data-view="explore" class="active" aria-current="page">Explorar vagas <span id="catalog-count">—</span></button><button data-view="saved">Minhas vagas <span id="saved-count">0</span></button></nav>
     <div class="privacy-note"><strong>Seu acompanhamento é só seu.</strong> Entre com sua conta para sincronizar vagas, guardar seu currículo privado e adaptá-lo com IA. Sem conta, as vagas ficam apenas neste navegador. O painel privado de Jefferson é separado.<p id="member-sync-state" role="status" aria-live="polite">Você está navegando sem conta.</p><button id="sync-member" class="text-button" type="button" hidden>Sincronizar minhas vagas</button> <button id="open-member-resume" class="button secondary" type="button" hidden>Meu currículo</button> <button id="open-delete-account" class="text-button remove" type="button" hidden>Excluir minha conta</button></div>
     <section class="discovery"><div><h2>Vagas presenciais, híbridas e remotas</h2><p>Gupy, SmartRecruiters e o quadro oficial da Metalfrio no Pandapé para vagas no Brasil; Remotive e Jobicy para vagas remotas que incluem o Brasil. Confira elegibilidade, idioma e disponibilidade no anúncio. Não cobre todos os sites.</p></div><button id="refresh-catalog" class="button secondary" type="button">Atualizar vagas</button><p id="catalog-state" role="status" aria-live="polite">Consultando fontes públicas…</p></section>
@@ -73,7 +97,7 @@
       <div id="catalog-list" class="job-grid"></div>
       <div id="empty-state" class="empty-state" hidden><span aria-hidden="true">⌕</span><h3 id="empty-title">Nenhuma vaga por aqui, ainda.</h3><p id="empty-description">Tente outra busca ou atualize as fontes.</p></div>
     </section>
-    <footer><a class="brand" href="/">↗ próximo passo</a><p>Anúncios das fontes públicas; não são verificação manual ou garantia de contratação. Nenhuma candidatura é enviada automaticamente.</p><p>Suas vagas pessoais não são compartilhadas com outros visitantes.</p></footer>
+    <footer><div><a class="brand" href="/">↗ próximo passo</a><p>Mais possibilidades. Um passo de cada vez.</p><button id="share-catalog" class="text-button" type="button">Copiar link do catálogo <span aria-hidden="true">↗</span></button></div><p>Anúncios das fontes públicas; não são verificação manual ou garantia de contratação. Nenhuma candidatura é enviada automaticamente.</p><p>Suas vagas pessoais não são compartilhadas com outros visitantes.<br><a href="#planos">Planos</a> · <a href="/painel">Painel privado de Jefferson</a></p></footer>
   </main>
   <dialog id="account-dialog" aria-labelledby="account-title"><form id="account-form">
     <div class="modal-heading"><h2 id="account-title">Sua conta, seu próximo passo</h2><button id="close-account" class="icon-button" type="button" aria-label="Fechar">×</button></div>
