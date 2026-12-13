@@ -9,12 +9,13 @@ import re
 import socket
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 from resume import MAX_BODY, base_result, cover_letter_pdf, generate_cover_letter, generate_resume, load_profile, make_pdf, validate_job
 from jobfeeds import discover_jobs
 from cloudsync import MAX_SYNC_BYTES, Conflict, read_state, write_state
 import accounts
 import member_resume
+import payments
 
 ROOT = Path(__file__).resolve().parent
 PUBLIC = ROOT / "public"
@@ -24,6 +25,7 @@ FILES = {
     "/painel": (PUBLIC / "index.html", "text/html; charset=utf-8"),
     "/painel/": (PUBLIC / "index.html", "text/html; charset=utf-8"),
     "/catalog.js": (PUBLIC / "catalog.js", "text/javascript; charset=utf-8"),
+    "/pix.js": (PUBLIC / "pix.js", "text/javascript; charset=utf-8"),
     "/account-form.js": (PUBLIC / "account-form.js", "text/javascript; charset=utf-8"),
     "/member-resume.js": (PUBLIC / "member-resume.js", "text/javascript; charset=utf-8"),
     "/cover-letter.js": (PUBLIC / "cover-letter.js", "text/javascript; charset=utf-8"),
@@ -56,12 +58,12 @@ FILES = {
 
 # An explicit public allowlist: no owner seed, resume, AI, sync or private UI.
 PUBLIC_ROUTES = frozenset({
-    "/", "/index.html", "/catalog.js", "/catalog-state.js", "/catalog.css", "/account-form.js", "/member-resume.js",
+    "/", "/index.html", "/catalog.js", "/pix.js", "/catalog-state.js", "/catalog.css", "/account-form.js", "/member-resume.js",
     "/theme.css", "/theme.js", "/cookie-notice.js", "/cover-letter.js",
     "/styles.css", "/ios.css", "/workspace.js", "/member-panel.js", "/member-panel.css", "/account-session.js",
     "/store.js", "/feeds.js", "/ui.js", "/icon.svg", "/apple-touch-icon.png",
     "/icon-192.png", "/icon-512.png", "/manifest.webmanifest", "/api/catalog",
-    "/sync.js", "/api/account", "/api/member/sync", "/api/member/resume", "/api/member/resume/pdf",
+    "/sync.js", "/api/account", "/api/member/sync", "/api/member/resume", "/api/member/resume/pdf", "/api/pix",
 })
 MEMBER_PANELS = {"/meu-painel", "/meu-painel/"}
 PANEL_SLOT = re.compile(rb"<!-- owner:([\w-]+) -->(.*?)<!-- /owner:\1 -->", re.DOTALL)
@@ -69,7 +71,8 @@ MEMBER_LETTER = "/api/member/resume/letter"
 OWNER_LETTER = "/api/resume/letter"
 LETTER_PDF_ROUTES = {MEMBER_LETTER + "/pdf", OWNER_LETTER + "/pdf"}
 MEMBER_RESUME_POST_ROUTES = {"/api/member/resume", "/api/member/resume/adapt", "/api/member/resume/draft", MEMBER_LETTER, MEMBER_LETTER + "/pdf"}
-MEMBER_POST_ROUTES = {"/api/account/register", "/api/account/login", "/api/account/logout", "/api/account/delete", "/api/member/sync"} | MEMBER_RESUME_POST_ROUTES
+MEMBER_PIX_ROUTES = {"/api/member/pix", "/api/member/pix/status"}
+MEMBER_POST_ROUTES = {"/api/account/register", "/api/account/login", "/api/account/logout", "/api/account/delete", "/api/member/sync"} | MEMBER_RESUME_POST_ROUTES | MEMBER_PIX_ROUTES
 
 
 def page_content(route, file):
@@ -143,7 +146,19 @@ class Handler(BaseHTTPRequestHandler):
         return current
 
     def do_POST(self):
-        route = urlsplit(self.path).path
+        url = urlsplit(self.path)
+        route = url.path
+        if route == "/api/pix/webhook":
+            try:
+                payments.webhook(parse_qs(url.query, max_num_fields=20), self.headers)
+                self.json_reply(200, {})
+            except accounts.AccountError as error:
+                self.json_reply(error.status, {"error": str(error)})
+            except (Conflict, OSError, KeyError, TypeError):
+                self.json_reply(503, {"error": "Não foi possível confirmar a notificação Pix."})
+            except ValueError:
+                self.json_reply(400, {"error": "Notificação Pix inválida."})
+            return
         if route not in MEMBER_POST_ROUTES and not self.authorized():
             return
         if route not in MEMBER_POST_ROUTES | {"/api/resume", "/api/resume/base", "/api/resume/pdf", "/api/sync", OWNER_LETTER, OWNER_LETTER + "/pdf"}:
@@ -157,7 +172,7 @@ class Handler(BaseHTTPRequestHandler):
             self.json_reply(415, {"error": "Envie JSON."})
             return
         try:
-            if route in MEMBER_RESUME_POST_ROUTES:
+            if route in MEMBER_RESUME_POST_ROUTES | MEMBER_PIX_ROUTES:
                 current = self.member()
             if self.headers.get("Transfer-Encoding"):
                 raise ValueError("Formato de requisição não permitido.")
@@ -188,6 +203,10 @@ class Handler(BaseHTTPRequestHandler):
                 with accounts.member_write(self.member()) as username:
                     result = write_state(payload, path=accounts.member_path(username))
                 self.json_reply(200, result)
+            elif route == "/api/member/pix":
+                self.json_reply(200, payments.create(current, payload))
+            elif route == "/api/member/pix/status":
+                self.json_reply(200, payments.status(current))
             elif route == "/api/member/resume":
                 with accounts.member_write(current) as username:
                     result = member_resume.save_resume(username, payload)
@@ -251,6 +270,9 @@ class Handler(BaseHTTPRequestHandler):
                 self.end_headers()
                 return
         elif route not in PUBLIC_ROUTES and not self.authorized():
+            return
+        if route == "/api/pix":
+            self.json_reply(200, {"available": payments.available()})
             return
         if route in {"/api/account", "/api/member/sync", "/api/member/resume", "/api/member/resume/pdf"}:
             if self.headers.get("Sec-Fetch-Site") == "cross-site" or self.headers.get("X-Requested-With") != "ProximoPasso":
@@ -323,7 +345,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-cache" if route in PUBLIC_ROUTES else "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
-        self.send_header("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'")
+        images = "'self' blob:" if route in {"/", "/index.html"} else "'self'"
+        self.send_header("Content-Security-Policy", f"default-src 'self'; script-src 'self'; style-src 'self'; img-src {images}; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'")
         if route == "/curriculo.pdf":
             self.send_header("Content-Disposition", 'attachment; filename="Curriculo_Jerfferson_de_Carvalho_Santos.pdf"')
         self.end_headers()

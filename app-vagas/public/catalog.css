@@ -68,6 +68,10 @@ html { scroll-padding-top: 24px; }
 .plan-price { font-size: 30px; font-weight: 650; letter-spacing: -1px; margin: 22px 0 12px; }
 .plan-price span { display: inline-block; font-size: 11px; font-weight: 400; letter-spacing: 0; color: var(--text-muted); }
 .plan-pending { font-size: 22px; line-height: 45px; }
+#pix-dialog { width: 440px; }
+#pix-dialog label { display: grid; gap: 5px; margin: 12px 0; font-size: 13px; }
+#pix-qr { display: block; margin: 12px auto; padding: 8px; background: white; }
+#pix-balance { font-weight: 600; }
 .plan-card ul { list-style: none; margin: 0 0 26px; padding: 18px 0 0; border-top: 1px solid var(--border); font-size: 12px; }
 .plan-card li { position: relative; padding-left: 19px; margin-bottom: 10px; color: var(--text-muted); }
 .plan-card li::before { content: "✓" / ""; position: absolute; left: 0; color: var(--accent); font-weight: 700; }

@@ -1,4 +1,6 @@
 import base64
+from decimal import Decimal
+import hmac
 import io
 import json
 import os
@@ -13,6 +15,7 @@ from pypdf import PdfReader
 
 import accounts
 import member_resume
+import payments
 from resume import make_pdf
 from server import Handler
 from test_accounts import MemoryBlob, PASSWORD, TOKEN
@@ -103,6 +106,129 @@ class MemberResumeTest(unittest.TestCase):
         self.assertNotIn("pdf", self.request(ENDPOINT, token=bruno, username="bruno")[1])
         self.assertIn(BRUNO.splitlines()[1], saved_pdf["text"])
         self.assertEqual(self.request(ENDPOINT, token=alice)[1]["text"], RESUME)
+
+    def test_pix_is_disabled_without_token_and_does_not_touch_existing_documents(self):
+        alice = self.register("alice")
+        stored = dict(self.blob.docs)
+        with patch.dict(os.environ, {"MERCADO_PAGO_ACCESS_TOKEN": ""}), patch("payments.provider") as mp:
+            self.assertEqual(self.request("/api/pix"), (200, {"available": False}))
+            self.assertEqual(self.request("/api/member/pix", {}, token=alice)[0], 503)
+            self.assertEqual(self.request(ENDPOINT, token=alice)[1]["credits"], 0)
+            mp.assert_not_called()
+        self.assertEqual(self.blob.docs, stored)
+
+    def test_pix_checkout_and_verified_settlement_preserve_the_free_quota(self):
+        alice = self.register("alice")
+        bruno = self.register("bruno")
+        self.assertEqual(self.request(ENDPOINT, {"text": RESUME, "revision": None}, token=alice)[0], 200)
+        payer = {"email": "alice@example.test", "cpf": "529.982.247-25"}
+        pix_code = "000201-test-pix"
+        qr = base64.b64encode(b"\x89PNG\r\n\x1a\n").decode()
+        upstream = {"id": 12345, "status": "pending", "payment_method_id": "pix",
+                    "currency_id": "BRL", "transaction_amount": Decimal("9.90")}
+        requests = []
+
+        def provider(payment_id=None, *, payload=None, key=None):
+            if payment_id is not None:
+                self.assertEqual(payment_id, "12345")
+                return dict(upstream)
+            requests.append(key)
+            self.assertRegex(key, r"^[0-9a-f]{32}$")
+            self.assertEqual(payload["payer"], {"email": payer["email"], "identification": {"type": "CPF", "number": "52998224725"}})
+            self.assertEqual(payload["transaction_amount"], 9.90)
+            self.assertEqual(payload["payment_method_id"], "pix")
+            self.assertRegex(payload["external_reference"], r"^pp-carreira-plus:alice:")
+            upstream["external_reference"] = payload["external_reference"]
+            if len(requests) == 1:
+                raise accounts.AccountError("Falha temporária no provedor.", 502)
+            return {**upstream, "point_of_interaction": {"transaction_data": {"qr_code": pix_code, "qr_code_base64": qr}}}
+
+        checkout = "/api/member/pix"
+        status_route = checkout + "/status"
+        env = {"MERCADO_PAGO_ACCESS_TOKEN": "test-pix", "MERCADO_PAGO_WEBHOOK_SECRET": "test-signature"}
+        with patch.dict(os.environ, env), patch("payments.provider", side_effect=provider) as mp:
+            self.assertEqual(self.request("/api/pix"), (200, {"available": True}))
+            self.assertEqual(self.request(checkout, payer)[0], 401)
+            self.assertEqual(self.request(checkout, payer, token=bruno)[0], 403)
+            self.assertEqual(self.request(checkout, payer, token=alice, headers={"Sec-Fetch-Site": "cross-site"})[0], 403)
+            self.assertEqual(self.request(checkout, {**payer, "amount": 0.01}, token=alice)[0], 400)
+            mp.assert_not_called()
+            self.assertEqual(self.request(checkout, payer, token=alice)[0], 502)
+            pending = {"status": "pending", "balance": 0, "qr": qr, "code": pix_code}
+            self.assertEqual(self.request(checkout, payer, token=alice), (200, pending))
+            self.assertEqual(len(requests), 2)
+            self.assertEqual(requests[0], requests[1])
+            self.assertEqual(self.request(status_route, {}, token=alice), (200, pending))
+            self.assertEqual(self.request(status_route, {}, token=bruno, username="bruno"), (200, {"status": "none", "balance": 0}))
+            self.assertFalse(any(payer["email"].encode() in raw or b"52998224725" in raw for raw, _ in self.blob.docs.values()))
+
+            webhook = "/api/pix/webhook?data.id=12345&type=payment"
+            signed = b"id:12345;request-id:request-test;ts:1704908010;"
+            signature = hmac.digest(b"test-signature", signed, "sha256").hex()
+            headers = {"x-request-id": "request-test", "x-signature": f"ts=1704908010,v1={signature}"}
+            calls = mp.call_count
+            self.assertEqual(self.request(webhook, {"data": {"id": "12345"}})[0], 403)
+            self.assertEqual(mp.call_count, calls)
+            self.assertEqual(self.request(webhook, {}, headers=headers)[0], 200)
+            self.assertEqual(payments.balance("alice"), 0)
+            upstream.update(status="approved", transaction_amount=Decimal("0.01"))
+            self.assertEqual(self.request(webhook, {}, headers=headers)[0], 200)
+            self.assertEqual(self.request(status_route, {}, token=alice)[0], 502)
+            self.assertEqual(payments.balance("alice"), 0)
+            upstream["transaction_amount"] = Decimal("9.90")
+
+            approved = {"status": "approved", "balance": 20}
+            read = payments.read_ledger
+            barrier = threading.Barrier(2)
+            entered = set()
+
+            def read_with_conflict(username):
+                snapshot = read(username)
+                if snapshot["state"]["balance"] == 0 and threading.get_ident() not in entered:
+                    entered.add(threading.get_ident())
+                    barrier.wait(timeout=2)
+                return snapshot
+
+            with patch("payments.read_ledger", side_effect=read_with_conflict), ThreadPoolExecutor(max_workers=2) as workers:
+                results = list(workers.map(lambda _: payments.checked_status("alice", "12345"), range(2)))
+            self.assertEqual(results, [approved, approved])
+            self.assertEqual(self.request(webhook, {}, headers=headers)[0], 200)
+            self.assertEqual(self.request(status_route, {}, token=alice), (200, approved))
+
+            self.assertEqual(self.request(ENDPOINT, token=alice)[1]["remaining"], 5)
+            quota_path = member_resume.quota_path("alice")
+            with patch("member_resume.gemini_json", return_value={"text": ADAPTED}):
+                for remaining in reversed(range(5)):
+                    self.assertEqual(self.request(ENDPOINT + "/adapt", JOB, token=alice)[1]["remaining"], remaining)
+                    self.assertEqual(payments.balance("alice"), 20)
+                old_quota = self.blob.docs[quota_path]
+                self.assertEqual(self.request(ENDPOINT + "/adapt", JOB, token=alice), (200, {"text": ADAPTED, "remaining": 0, "credits": 19}))
+            self.assertEqual(self.blob.docs[quota_path], old_quota)
+            self.assertEqual(self.request(webhook, {}, headers=headers)[0], 200)
+            self.assertEqual(self.request(ENDPOINT, token=alice)[1]["credits"], 19)
+            self.assertEqual(self.request(ENDPOINT, token=bruno, username="bruno")[1]["credits"], 0)
+            self.assertEqual(self.request("/api/account/delete", {"password": PASSWORD}, token=alice)[0], 200)
+            self.assertEqual(self.request(webhook, {}, headers=headers)[0], 200)
+            self.assertNotIn(payments.ledger_path("alice"), self.blob.docs)
+
+    def test_pix_webhook_can_settle_without_a_status_poll(self):
+        alice = self.register("alice")
+        reference = "pp-carreira-plus:alice:" + "b" * 32
+        remote = payments.read_ledger("alice")
+        remote["state"]["active"] = {"reference": reference, "id": None}
+        payments.save_ledger("alice", remote)
+        signature = hmac.digest(b"test-signature", b"id:12345;ts:1704908010;", "sha256").hex()
+        result = {"id": 12345, "external_reference": reference, "status": "approved",
+                  "transaction_amount": Decimal("9.90"), "currency_id": "BRL", "payment_method_id": "pix"}
+        with patch.dict(os.environ, {"MERCADO_PAGO_ACCESS_TOKEN": "test-pix", "MERCADO_PAGO_WEBHOOK_SECRET": "test-signature"}):
+            with patch("payments.build_opener") as opener:
+                opener.return_value.open.return_value = io.BytesIO(json.dumps({**result, "transaction_amount": 9.9}).encode())
+                self.assertEqual(self.request("/api/pix/webhook?data.id=12345", {"data": {"id": 42}},
+                                              headers={"x-signature": f"ts=1704908010,v1={signature}"})[0], 200)
+                req = opener.return_value.open.call_args.args[0]
+                self.assertEqual((req.get_method(), req.full_url), ("GET", "https://api.mercadopago.com/v1/payments/12345"))
+                self.assertEqual(req.headers["Authorization"], "Bearer test-pix")
+            self.assertEqual(self.request(ENDPOINT, token=alice)[1]["credits"], 20)
 
     def test_provider_sees_only_own_resume_and_quota_is_independent(self):
         alice = self.register("alice")

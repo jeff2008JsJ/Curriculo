@@ -5,10 +5,12 @@ import {recordChanges, createSync} from './sync.js';
 import {bindJobSearch, confirmAction} from './ui.js';
 import {validateAccountFields, suggestUsername, accountRequest} from './account-form.js';
 import {createMemberResume} from './member-resume.js';
+import {createPixCheckout} from './pix.js';
 import {ACCOUNT_EVENT, accountKey, clearMemberCache, setMemberTheme, signalAccountChange} from './account-session.js';
 
 const $=selector=>document.querySelector(selector);
 const memberResume=createMemberResume($('#member-resume-dialog'));
+const pixCheckout=createPixCheckout($('#pix-dialog'),$('#open-pix'),$('#pix-badge'),()=>$('#open-account').click());
 const escape=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const deleteDialog=$('#delete-account-dialog');
 const defaultFilters={query:'',area:'Todas',modality:'Todas',uf:'',city:'',period:'',status:'Todos',pcdOnly:false};
@@ -164,6 +166,7 @@ function switchAccount(next){
   cloud?.stop();
   if(deleteDialog.open&&accountKey(next)!==accountKey(account))deleteDialog.close();
   account=next;epoch++;const currentEpoch=epoch;
+  pixCheckout.setAccount(accountKey(account));
   memberResume.setAccount(account);$('#open-member-resume').hidden=!account;
   cloud=null;key=account?memberKey(accountKey(account)):VISITOR_KEY;loadLocal();render();
   $('#open-account').textContent=account?`${account.name} · Minha conta`:'Entrar / Criar conta';
