@@ -3,6 +3,7 @@ import io
 import json
 import os
 import threading
+import time
 import unittest
 from http.client import HTTPConnection
 from http.server import ThreadingHTTPServer
@@ -201,15 +202,55 @@ class AccountTest(unittest.TestCase):
                 self.assertEqual(request("/painel")[0], 503)
                 self.assertNotIn(b"seed.js", request("/")[2])
                 self.assertNotIn(b"curriculo.pdf", request("/")[2])
+                self.assertEqual(request("/api/account/login", {"username": "jefferson", "password": ""})[0], 401)
+            owner_login = {"username": " Jefferson ", "password": "owner-test-password"}
+            with patch("cloudsync.open_blob") as owner_blob:
+                self.assertNotIn(b'href="/painel"', request("/")[2])
+                self.assertEqual(request("/api/account/login", {**owner_login, "password": "wrong"})[0], 401)
+                self.assertEqual(request("/api/account/login", owner_login, headers={"Sec-Fetch-Site": "cross-site"})[0], 403)
+                self.assertEqual(request("/api/account/register", {**owner_login, "name": "Jefferson"})[0], 400)
+                status, headers, raw = request("/api/account/login", owner_login)
+                self.assertEqual((status, json.loads(raw)), (200, {"redirect": "/painel"}))
+                cookie = headers["Set-Cookie"]
+                for attribute in ("HttpOnly", "SameSite=Lax", "Secure", "Path=/"):
+                    self.assertIn(attribute, cookie)
+                owner_token = cookie.split(";", 1)[0].split("=", 1)[1]
+                for path in ("/painel", "/painel/", "/app.js", "/curriculo.pdf"):
+                    status, headers, _ = request(path, cookie=owner_token)
+                    self.assertEqual((status, headers["Cache-Control"]), (200, "no-store"))
+                    self.assertNotIn("WWW-Authenticate", headers)
+                with patch("server.write_state", return_value={"configured": False}) as owner_write:
+                    self.assertEqual(request("/api/sync", {"state": EMPTY}, cookie=owner_token)[0], 200)
+                    owner_write.assert_called_once_with({"state": EMPTY})
+                self.assertEqual(request("/api/member/sync", cookie=owner_token, account="jefferson")[0], 401)
+                self.assertEqual(request("/meu-painel", cookie=owner_token)[0], 302)
+                self.assertEqual(json.loads(request("/api/account", cookie=owner_token)[2]), {"account": None, "ownerPanel": "/painel"})
+                self.assertIn(b'id="owner-logout">Sair', request("/painel", cookie=owner_token)[2])
+                replacement = ("a" if owner_token[-1] != "a" else "b")
+                self.assertEqual(request("/painel", cookie=owner_token[:-1] + replacement)[0], 401)
+                with patch.dict(os.environ, {"APP_PASSWORD": "rotated"}):
+                    self.assertEqual(request("/painel", cookie=owner_token)[0], 401)
+                with patch("server.time.time", return_value=time.time() + accounts.SESSION_SECONDS + 1):
+                    self.assertEqual(request("/painel", cookie=owner_token)[0], 401)
+                self.assertEqual(request("/api/account/logout", {}, cookie=owner_token, headers={"Sec-Fetch-Site": "cross-site"})[0], 403)
+                status, headers, raw = request("/api/account/logout", {}, cookie=owner_token)
+                self.assertEqual((status, json.loads(raw)), (200, {"account": None}))
+                for attribute in ("pp_session=;", "Path=/", "HttpOnly", "SameSite=Lax", "Max-Age=0", "Secure"):
+                    self.assertIn(attribute, headers["Set-Cookie"])
+                self.assertEqual(request("/painel")[0], 401)
+                self.assertEqual(json.loads(request("/api/account")[2]), {"account": None})
+                owner_blob.assert_not_called()
             payload = {"name": "Alice", "username": "alice", "password": PASSWORD}
             status, headers, raw = request("/api/account/register", payload)
             self.assertEqual(status, 200)
             self.assertNotIn("passwordHash", raw.decode())
+            self.assertEqual(json.loads(raw)["redirect"], "/meu-painel")
             keys["alice"] = json.loads(raw)["account"]["key"]
             cookie = headers["Set-Cookie"]
             for attribute in ("HttpOnly", "SameSite=Lax", "Secure", "Path=/"):
                 self.assertIn(attribute, cookie)
             alice = cookie.split(";", 1)[0].split("=", 1)[1]
+            self.assertEqual(json.loads(request("/api/account", cookie=alice)[2]), {"account": json.loads(raw)["account"]})
             bruno_account, bruno = self.register("bruno")
             keys["bruno"] = bruno_account["key"]
             status, headers, raw = request("/meu-painel")
@@ -220,7 +261,7 @@ class AccountTest(unittest.TestCase):
                 self.assertEqual((status, headers["Cache-Control"]), (200, "no-store"))
                 for marker in (b'Minhas vagas', b'/member-panel.js', b'id="member-resume-dialog"', b'id="delete-account-dialog"'):
                     self.assertIn(marker, page)
-                for private in (b'Jefferson', b'/curriculo.pdf', b'/seed.js', b'/app.js', b'/manifest.webmanifest', b'id="resume-dialog"'):
+                for private in (b'Jefferson', b'/curriculo.pdf', b'/seed.js', b'/app.js', b'/manifest.webmanifest', b'id="resume-dialog"', b'id="owner-logout"'):
                     self.assertNotIn(private, page)
                 self.assertEqual(request(path, cookie=token, method="HEAD")[2], b"")
             for asset in ("/member-panel.js", "/workspace.js", "/member-panel.css", "/styles.css"):
@@ -257,10 +298,15 @@ class AccountTest(unittest.TestCase):
             self.assertEqual(request("/api/account", cookie=alice, headers={"Sec-Fetch-Site": "cross-site"})[0], 403)
             self.assertEqual(request("/api/account/logout", {}, cookie=alice)[0], 200)
             self.assertEqual(request("/api/member/sync", cookie=alice, account="alice")[0], 401)
+            status, headers, raw = request("/api/account/login", payload)
+            self.assertEqual((status, json.loads(raw)["redirect"]), (200, "/meu-painel"))
+            alice = headers["Set-Cookie"].split(";", 1)[0].split("=", 1)[1]
+            self.assertEqual(request("/meu-painel", cookie=alice)[0], 200)
             auth = "Basic " + base64.b64encode(b"jefferson:owner-test-password").decode()
             self.assertEqual(request("/painel/", headers={"Authorization": auth})[0], 200)
             self.assertEqual(request("/meu-painel", headers={"Authorization": auth})[0], 302)
             self.assertNotIn(b"member-panel.js", request("/painel/", headers={"Authorization": auth})[2])
+            self.assertNotIn(b'id="owner-logout"', request("/painel/", headers={"Authorization": auth})[2])
             delete = "/api/account/delete"
             password = {"password": PASSWORD}
             self.assertEqual(request(delete, password, headers={"Authorization": auth})[0], 401)

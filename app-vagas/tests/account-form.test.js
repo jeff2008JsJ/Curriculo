@@ -34,6 +34,15 @@ test('login does not apply registration name and minimum-length requirements', (
   assert.match(validateAccountFields({username:'ana_silva', password:''}, 'login').password, /Informe sua senha/);
 });
 
+test('the same form accepts the private username only for sign-in', () => {
+  const values = {name:'Jefferson', username:' Jefferson ', password:'valid!'};
+  assert.deepEqual(validateAccountFields(values, 'login'), {});
+  assert.deepEqual(validateAccountFields({...values, password:'x'.repeat(129)}, 'login'), {});
+  assert.match(validateAccountFields({...values, password:''}, 'login').password, /Informe sua senha/);
+  assert.match(validateAccountFields(values, 'register').username, /reservado/);
+  assert.match(validateAccountFields({...values, username:'admin'}, 'login').username, /reservado/);
+});
+
 test('account request preserves backend Portuguese errors and status for field feedback', async () => {
   const fetcher = async (_path, options) => {
     assert.equal(options.method, 'POST');

@@ -16,7 +16,7 @@ const deleteDialog=$('#delete-account-dialog');
 const defaultFilters={query:'',area:'Todas',modality:'Todas',uf:'',city:'',period:'',status:'Todos',pcdOnly:false};
 const filters={...defaultFilters};
 let catalog=[], state={jobs:[],dismissedFeedKeys:[]}, account=null, key=VISITOR_KEY, writable=true;
-let view='explore', refreshing=false, cloud=null, epoch=0, timer, accountBusy=false;
+let view='explore', refreshing=false, cloud=null, epoch=0, timer, accountBusy=false, ownerPanel=null;
 const today=()=>{const date=new Date();return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`;};
 const notify=message=>{clearTimeout(timer);$('#toast').textContent=message;$('#toast').hidden=false;timer=setTimeout(()=>$('#toast').hidden=true,6000);};
 const read=()=>loadVisitorState(localStorage,key);
@@ -162,16 +162,19 @@ async function refresh({manual=false}={}){
 }
 $('#refresh-catalog').addEventListener('click',()=>refresh({manual:true}));
 $('#open-member-resume').addEventListener('click',()=>memberResume.open());
-function switchAccount(next){
+function switchAccount(next,nextOwnerPanel=null){
   cloud?.stop();
   if(deleteDialog.open&&accountKey(next)!==accountKey(account))deleteDialog.close();
-  account=next;epoch++;const currentEpoch=epoch;
+  account=next;ownerPanel=nextOwnerPanel;epoch++;const currentEpoch=epoch;
   pixCheckout.setAccount(accountKey(account));
   memberResume.setAccount(account);$('#open-member-resume').hidden=!account;
   cloud=null;key=account?memberKey(accountKey(account)):VISITOR_KEY;loadLocal();render();
   $('#open-account').textContent=account?`${account.name} · Minha conta`:'Entrar / Criar conta';
-  $('#my-panel').hidden=!account;
-  $('#logout').hidden=!account;$('#sync-member').hidden=!account;$('#open-delete-account').hidden=!account;
+  $('#open-account').hidden=Boolean(ownerPanel);
+  $('#my-panel').href=ownerPanel||'/meu-painel';
+  $('#panel-label').textContent=ownerPanel?'Painel':'Meu painel';
+  $('#my-panel').hidden=!account&&!ownerPanel;
+  $('#logout').hidden=!account&&!ownerPanel;$('#sync-member').hidden=!account;$('#open-delete-account').hidden=!account;
   setMemberTheme(account);
   $('#member-sync-state').textContent=account?'Verificando suas vagas na nuvem…':'Você está navegando sem conta. Suas vagas ficam apenas neste navegador.';
   if(!account)return;
@@ -189,7 +192,9 @@ async function checkAccount(){
   try{
     const result=await accountRequest('/api/account');
     if(accountBusy||currentEpoch!==epoch)return;
-    if(accountKey(result.account)!==accountKey(account))switchAccount(result.account);else cloud?.run();
+    const nextOwnerPanel=result.ownerPanel??null;
+    if(accountKey(result.account)!==accountKey(account)||nextOwnerPanel!==ownerPanel)switchAccount(result.account,nextOwnerPanel);
+    else cloud?.run();
   }catch{if(!account&&!accountBusy&&currentEpoch===epoch)$('#member-sync-state').textContent='Login temporariamente indisponível. Você pode explorar e salvar vagas neste navegador.';}
 }
 $('#sync-member').addEventListener('click',()=>cloud?.run());
@@ -197,10 +202,10 @@ const accountFields=['name','username','password'];
 let usernameEdited=false;
 const accountInput=field=>$('#account-form').elements.namedItem(field);
 function updateUsernameSuggestion(){
-  const register=$('#account-mode').value==='register';
+  const mode=$('#account-mode').value,register=mode==='register';
   if(register&&!usernameEdited)accountInput('username').value=suggestUsername(accountInput('name').value);
   const username=accountInput('username').value.trim().toLowerCase();
-  const valid=username&&!validateAccountFields({username,password:'valid!'},'login').username;
+  const valid=username&&!validateAccountFields({username,password:'valid!'},mode).username;
   $('#account-username-preview').hidden=!register||!valid;
   $('#account-username-preview').textContent=valid?'Seu login será: '+username:'';
 }
@@ -219,6 +224,7 @@ $('#account-mode').addEventListener('change',()=>{
   $('#account-form [name="name"]').required=register;
   const password=$('#account-form [name="password"]');password.autocomplete=register?'new-password':'current-password';
   password.minLength=register?6:1;
+  if(register)password.maxLength=128;else password.removeAttribute('maxlength');
   updateUsernameSuggestion();
   $('#submit-account').textContent=register?'Criar minha conta':'Entrar';
 });
@@ -249,10 +255,9 @@ $('#account-form').addEventListener('submit',async event=>{
   accountBusy=true;$('#submit-account').disabled=true;
   try{
     const result=await accountRequest('/api/account/'+mode,values);
-    switchAccount(result.account);event.target.reset();usernameEdited=false;$('#account-mode').dispatchEvent(new Event('change'));$('#account-dialog').close();
+    event.target.reset();usernameEdited=false;$('#account-mode').dispatchEvent(new Event('change'));$('#account-dialog').close();
     signalAccountChange();
-    if(new URLSearchParams(location.search).get('entrar')==='1'){location.replace('/meu-painel');return;}
-    notify('Conta conectada. Suas vagas são privadas e separadas das outras pessoas.');
+    location.replace(result.redirect);
   }catch(error){
     $('#account-error').textContent=error.message;$('#account-error').hidden=false;
     if(mode==='register'&&error.status===409){fieldError('username',error.message);accountInput('username').focus();}
