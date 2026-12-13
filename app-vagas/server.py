@@ -327,7 +327,7 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 if route == "/api/account":
                     if self.has_owner_session():
-                        self.json_reply(200, {"account": None, "ownerSession": True})
+                        self.json_reply(200, {"account": None, "ownerPanel": "/painel"})
                     else:
                         current = accounts.session(self.headers.get("Cookie"))
                         self.json_reply(200, {"account": current["account"] if current else None})

@@ -224,7 +224,7 @@ class AccountTest(unittest.TestCase):
                     owner_write.assert_called_once_with({"state": EMPTY})
                 self.assertEqual(request("/api/member/sync", cookie=owner_token, account="jefferson")[0], 401)
                 self.assertEqual(request("/meu-painel", cookie=owner_token)[0], 302)
-                self.assertEqual(json.loads(request("/api/account", cookie=owner_token)[2]), {"account": None, "ownerSession": True})
+                self.assertEqual(json.loads(request("/api/account", cookie=owner_token)[2]), {"account": None, "ownerPanel": "/painel"})
                 self.assertIn(b'id="owner-logout">Sair', request("/painel", cookie=owner_token)[2])
                 replacement = ("a" if owner_token[-1] != "a" else "b")
                 self.assertEqual(request("/painel", cookie=owner_token[:-1] + replacement)[0], 401)
@@ -250,6 +250,7 @@ class AccountTest(unittest.TestCase):
             for attribute in ("HttpOnly", "SameSite=Lax", "Secure", "Path=/"):
                 self.assertIn(attribute, cookie)
             alice = cookie.split(";", 1)[0].split("=", 1)[1]
+            self.assertEqual(json.loads(request("/api/account", cookie=alice)[2]), {"account": json.loads(raw)["account"]})
             bruno_account, bruno = self.register("bruno")
             keys["bruno"] = bruno_account["key"]
             status, headers, raw = request("/meu-painel")
