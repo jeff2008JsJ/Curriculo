@@ -197,7 +197,7 @@ class Handler(BaseHTTPRequestHandler):
                 accounts.logout(self.headers.get("Cookie"))
                 self.json_reply(200, {"account": None}, cookie="")
             elif route == "/api/account/delete":
-                accounts.delete_account(self.member(), payload)
+                accounts.delete_account(self.member(), payload, before_delete=payments.require_no_pending_pix)
                 self.json_reply(200, {"account": None}, cookie="")
             elif route == "/api/member/sync":
                 with accounts.member_write(self.member()) as username:

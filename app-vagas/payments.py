@@ -194,6 +194,18 @@ def checked_status(username, payment_id, *, initial_code=None):
     return reconcile(username, payment, payment_id, initial_code=initial_code)
 
 
+def require_no_pending_pix(username):
+    state = read_ledger(username)["state"]
+    active = state["active"]
+    if not active or active["id"] in state["credited"]:
+        return
+    if available() and active["id"]:
+        result = checked_status(username, active["id"])
+        if result["status"] in {"approved", "closed", "none"}:
+            return
+    raise AccountError("Há um Pix em andamento. Aguarde a confirmação ou o vencimento antes de excluir a conta.", 409)
+
+
 def status(current):
     username = current["account"]["username"]
     state = read_ledger(username)["state"]

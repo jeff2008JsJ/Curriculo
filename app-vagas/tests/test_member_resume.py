@@ -230,6 +230,31 @@ class MemberResumeTest(unittest.TestCase):
                 self.assertEqual(req.headers["Authorization"], "Bearer test-pix")
             self.assertEqual(self.request(ENDPOINT, token=alice)[1]["credits"], 20)
 
+    def test_account_deletion_waits_for_an_open_pix_even_without_webhook(self):
+        alice = self.register("alice")
+        reference = "pp-carreira-plus:alice:" + "b" * 32
+        remote = payments.read_ledger("alice")
+        remote["state"]["active"] = {"reference": reference, "id": "12345"}
+        payments.save_ledger("alice", remote)
+        path = "/api/account/delete"
+        password = {"password": PASSWORD}
+        payment = {"id": 12345, "external_reference": reference, "status": "pending",
+                   "transaction_amount": Decimal("9.90"), "currency_id": "BRL", "payment_method_id": "pix"}
+        with patch("payments.provider", return_value=payment) as provider:
+            with patch.dict(os.environ, {"MERCADO_PAGO_ACCESS_TOKEN": ""}):
+                self.assertEqual(self.request(path, password, token=alice)[0], 409)
+                provider.assert_not_called()
+            with patch.dict(os.environ, {"MERCADO_PAGO_ACCESS_TOKEN": "test-pix"}):
+                status, body = self.request(path, password, token=alice)
+                self.assertEqual(status, 409)
+                self.assertIn("Há um Pix em andamento.", body["error"])
+                provider.assert_called_once_with("12345")
+                self.assertEqual(self.request(ENDPOINT, token=alice)[0], 200)
+                self.assertIn(payments.ledger_path("alice"), self.blob.docs)
+                payment["status"] = "cancelled"
+                self.assertEqual(self.request(path, password, token=alice)[0], 200)
+                self.assertNotIn(payments.ledger_path("alice"), self.blob.docs)
+
     def test_provider_sees_only_own_resume_and_quota_is_independent(self):
         alice = self.register("alice")
         bruno = self.register("bruno")
