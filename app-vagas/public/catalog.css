@@ -97,6 +97,17 @@ input, select { border-radius: 8px; }
 .external-search .button { min-height: 36px; font-size: 11px; }
 footer > div p { margin-top: 6px; }
 footer .text-button { padding-left: 0; font-size: 11px; }
+.site-footer { align-items: flex-start; gap: 24px; }
+.site-footer p { font-size: 12px; line-height: 1.7; }
+.footer-info { flex: 1 1 240px; max-width: 370px; }
+.footer-links { display: flex; flex-direction: column; align-items: flex-start; max-width: 100%; }
+.footer-links a { display: inline-flex; align-items: center; min-height: 44px; color: var(--text-muted); font-size: 12px; text-underline-offset: 3px; overflow-wrap: anywhere; }
+.footer-links a:hover { color: var(--primary-action); }
+.footer-links p { max-width: 280px; }
+@media (max-width: 760px) {
+  .site-footer { gap: 18px; }
+  .footer-info { flex: 0 1 auto; }
+}
 @media (min-width: 761px) and (max-width: 1080px) {
   .site-nav { order: 3; flex-basis: 100%; justify-content: center; }
   .account-links { max-width: 50%; }
