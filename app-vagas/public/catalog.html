@@ -45,13 +45,13 @@
       <div><span class="step-number">03</span><p><strong>Acompanhe sua jornada</strong><span>Organize cada candidatura no seu espaço.</span></p></div>
     </section>
     <section id="planos" class="plans-section" aria-labelledby="plans-title">
-      <div class="section-intro"><div><p class="eyebrow">SEU MOMENTO, SEU PRÓXIMO PASSO</p><h2 id="plans-title">Comece grátis.<br>Cresça no seu tempo.</h2></div><p>O essencial já está aqui. Estamos preparando novas possibilidades para quem busca uma vaga e para quem quer divulgar oportunidades.</p></div>
+      <div class="section-intro"><div><p class="eyebrow">SEU MOMENTO, SEU PRÓXIMO PASSO</p><h2 id="plans-title">Comece grátis.<br>Cresça no seu tempo.</h2></div><p>O essencial é grátis. Se precisar de mais tentativas de IA, conheça o pacote opcional Carreira Plus.</p></div>
       <div class="plan-grid">
         <article class="plan-card"><div class="plan-label"><span class="plan-icon" aria-hidden="true">↗</span><span class="plan-badge available">Disponível hoje</span></div><h3>Essencial</h3><p class="plan-description">Para dar o primeiro passo e organizar sua busca.</p><p class="plan-price">Grátis <span>sem cartão</span></p><ul><li>Busca e filtros no catálogo público</li><li>Vagas salvas e acompanhamento</li><li>Conta opcional com sincronização</li><li>Currículo privado e IA na conta: 5 tentativas/dia</li></ul><a class="button primary" href="#oportunidades" data-explore>Explorar vagas grátis <span aria-hidden="true">↗</span></a></article>
-        <article class="plan-card plan-featured"><div class="plan-label"><span class="plan-icon" aria-hidden="true">✦</span><span class="plan-badge">Em planejamento</span></div><h3>Carreira Plus</h3><p class="plan-description">Uma proposta de apoio extra para a sua jornada.</p><p class="plan-price plan-pending">Valor a definir</p><ul><li>Proposta: mais recursos de preparação</li><li>Possível ampliação do uso de IA</li><li>Recursos e limites ainda em definição</li><li>Não altera o que você já usa hoje</li></ul><button class="button secondary" type="button" disabled>Em breve · ainda não disponível</button></article>
+        <article class="plan-card plan-featured"><div class="plan-label"><span class="plan-icon" aria-hidden="true">✦</span><span class="plan-badge" id="pix-badge">Em breve</span></div><h3>Carreira Plus</h3><p class="plan-description">Mais tentativas para preparar currículos e cartas com IA.</p><p class="plan-price">R$ 9,90 <span>por pacote</span></p><ul><li>20 créditos extras de IA, sem validade</li><li>Os créditos só são usados depois das 5 tentativas grátis do dia</li><li>Pagamento único por Pix, sem renovação</li><li>Não altera o que você já usa hoje</li></ul><button id="open-pix" class="button primary" type="button" disabled>Em breve · pagamento indisponível</button></article>
         <article class="plan-card"><div class="plan-label"><span class="plan-icon" aria-hidden="true">▤</span><span class="plan-badge">Em planejamento</span></div><h3>Para empresas</h3><p class="plan-description">Uma futura vitrine para conectar talentos e oportunidades.</p><p class="plan-price plan-pending">Valor a definir</p><ul><li>Proposta: divulgação de vagas em destaque</li><li>Espaços patrocinados identificados</li><li>Formato e condições ainda em definição</li><li>Sem acesso aos dados privados das contas</li></ul><button class="button secondary" type="button" disabled>Em breve · ainda não disponível</button></article>
       </div>
-      <p class="plans-notice"><strong>Sem cobrança e sem mudanças na sua conta.</strong> Esta é uma prévia dos planos futuros: não há assinatura, pagamento por Pix ou cartão nem renovação automática. Cadastros, vagas salvas, currículos e limites atuais continuam como estão.</p>
+      <p class="plans-notice"><strong>Sem assinatura e sem mudanças na sua conta.</strong> Carreira Plus é uma compra opcional. Cadastros, vagas salvas, currículos e a cota diária grátis continuam como estão.</p>
       <details class="plans-faq"><summary>Já tenho cadastro. Preciso fazer alguma coisa?</summary><p>Não. Continue entrando com o mesmo usuário e senha. Seu acompanhamento, currículo e cota de IA não mudam. O painel privado de Jefferson continua separado e com o mesmo acesso. Nenhum plano é ativado automaticamente.</p></details>
     </section>
     <section class="cookie-notice" aria-labelledby="cookie-notice-title" hidden>
@@ -99,6 +99,26 @@
     </section>
     <footer><div><a class="brand" href="/">↗ próximo passo</a><p>Mais possibilidades. Um passo de cada vez.</p><button id="share-catalog" class="text-button" type="button">Copiar link do catálogo <span aria-hidden="true">↗</span></button></div><p>Anúncios das fontes públicas; não são verificação manual ou garantia de contratação. Nenhuma candidatura é enviada automaticamente.</p><p>Suas vagas pessoais não são compartilhadas com outros visitantes.<br><a href="#planos">Planos</a> · <a href="/painel">Painel privado de Jefferson</a></p></footer>
   </main>
+  <dialog id="pix-dialog" aria-labelledby="pix-title">
+    <div class="modal-heading"><h2 id="pix-title">Carreira Plus</h2><button id="close-pix" class="icon-button" type="button" aria-label="Fechar">×</button></div>
+    <p>R$ 9,90 por 20 créditos extras de IA, sem validade. Não é uma assinatura.</p>
+    <p id="pix-balance" hidden></p>
+    <form id="pix-form" hidden>
+      <label>E-mail para o pagamento<input type="email" name="email" maxlength="254" autocomplete="email" required></label>
+      <label>CPF do pagador<input type="text" name="cpf" maxlength="14" inputmode="numeric" required></label>
+      <p class="modal-intro">Enviamos e-mail e CPF ao Mercado Pago para gerar o Pix. Esses dados não são salvos na sua conta do Próximo passo.</p>
+      <button class="button primary" type="submit">Gerar Pix de R$ 9,90</button>
+    </form>
+    <div id="pix-payment" hidden>
+      <p>Escaneie o QR Code no app do seu banco ou use o Pix copia e cola. Confira o valor antes de pagar.</p>
+      <img id="pix-qr" alt="QR Code para pagar R$ 9,90" width="192" height="192">
+      <label>Pix copia e cola<input id="pix-code" type="text" readonly></label>
+      <button id="copy-pix" class="button secondary" type="button">Copiar código Pix</button>
+    </div>
+    <p id="pix-status" role="status"></p>
+    <button id="refresh-pix" class="button secondary" type="button" hidden>Verificar pagamento</button>
+    <button id="another-pix" class="button secondary" type="button" hidden>Comprar outro pacote</button>
+  </dialog>
   <dialog id="account-dialog" aria-labelledby="account-title"><form id="account-form">
     <div class="modal-heading"><h2 id="account-title">Sua conta, seu próximo passo</h2><button id="close-account" class="icon-button" type="button" aria-label="Fechar">×</button></div>
     <p>Entre ou crie uma conta para guardar suas vagas e candidaturas entre aparelhos.</p>

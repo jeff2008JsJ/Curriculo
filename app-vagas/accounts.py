@@ -270,7 +270,7 @@ def member_write(current):
         finish_operation(username, operation)
 
 
-def delete_account(current, payload):
+def delete_account(current, payload, *, before_delete=None):
     username = current["account"]["username"]
     password = payload.get("password") if isinstance(payload, dict) else None
     if not isinstance(password, str) or not 1 <= len(password) <= 128:
@@ -283,6 +283,8 @@ def delete_account(current, payload):
         SLOTS.release()
     deleted = False
     try:
+        if before_delete is not None:
+            before_delete(username)
         prefix = member_path(username).rsplit("/", 1)[0] + "/"
         paths = set(list_paths(prefix))
         paths.update({member_path(username), prefix + "resume-v1.json"})

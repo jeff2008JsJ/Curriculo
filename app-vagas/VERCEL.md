@@ -37,6 +37,13 @@ No iPhone, abra o novo endereço no Safari, entre com o usuário/senha do painel
 
 O documento fixo é `proximo-passo/state-v1.json`, privado, com no máximo 3 MB. A API usa ETag/conditional writes na origem (`?cache=0`) para não perder uma gravação concorrente. Não há dependência Python extra nem necessidade de um banco pago. Documentação: [Blob privado](https://vercel.com/docs/vercel-blob/using-blob-sdk#private-blobs), [conditional writes](https://vercel.com/docs/vercel-blob#conditional-writes), [quotas](https://vercel.com/docs/vercel-blob/usage-and-pricing).
 
+## Ativar Carreira Plus por Pix
+
+1. Para vender em produção, use um plano que permita uso comercial. O [plano Hobby da Vercel](https://vercel.com/legal/terms#4-hobby-plan) só permite uso pessoal ou não comercial; mantenha o Pix desativado no Hobby.
+2. Na aplicação do Mercado Pago, configure o Pix do [Checkout Transparente](https://www.mercadopago.com.br/developers/pt/docs/checkout-api-payments/integration-configuration/integrate-pix). Na Vercel, defina `MERCADO_PAGO_ACCESS_TOKEN` como variável sensível somente do servidor e faça redeploy. Sem ela, o catálogo exibe **Em breve** e continua funcionando normalmente.
+3. Para confirmar pagamentos mesmo com a tela de compra fechada, configure o tópico **Pagamentos** nos [Webhooks](https://www.mercadopago.com.br/developers/pt/docs/checkout-api-payments/additional-content/your-integrations/notifications/webhooks), com a URL `https://proximo-passo-one.vercel.app/api/pix/webhook`. Salve a assinatura secreta em `MERCADO_PAGO_WEBHOOK_SECRET` na Vercel e faça redeploy. Sem o segredo, o app só confirma pelo botão de verificação e pela consulta automática da tela de compra.
+4. Use credenciais e Blob separados de produção para validar. A cobrança única de R$ 9,90 libera 20 créditos de IA após confirmação do Mercado Pago. O saldo não expira, usa um documento privado separado por conta e é debitado após as cinco tentativas grátis do dia. O CPF e o e-mail do pagador são enviados diretamente pelo servidor ao Mercado Pago e não são gravados no Blob.
+
 ## Como funciona
 
 - `api/index.py` exporta a mesma classe `Handler` usada por `app-vagas/server.py`, no formato `BaseHTTPRequestHandler` suportado pela Vercel. Não há Flask/FastAPI nem servidor persistente adicional.

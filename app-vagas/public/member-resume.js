@@ -25,12 +25,13 @@ export function createMemberResume(root) {
   const quota=find('#member-resume-quota'), status=find('#member-resume-status');
   const description=find('#member-resume-description'), result=find('#member-resume-result');
   const output=result.querySelector('textarea');
-  let username=null, job=null, saved=null, remaining=null, limit=null, busy=false, version=0;
+  let username=null, job=null, saved=null, remaining=null, credits=0, limit=null, busy=false, version=0;
   const request=(path,body,owner)=>accountRequest(path,body,{account:owner,timeout:65000});
   const dirty=()=>Boolean(fields.pdf.files.length)||fields.text.value.trim()!==(saved?.text??'');
+  const exhausted=()=>remaining===0&&credits===0;
   const letter=createCoverLetter(find('.cover-letter'),{
     generate(){
-      if(busy||!saved?.text||dirty()||remaining===0||!job)return;
+      if(busy||!saved?.text||dirty()||exhausted()||!job)return;
       const body=coverLetterJob(job,description.value);
       run('Gerando carta de apresentação…',owner=>request(endpoint+'/letter',body,owner),response=>{
         remaining=response.remaining;letter.show(response.text);status.textContent='';
@@ -45,14 +46,14 @@ export function createMemberResume(root) {
     save.disabled=locked||!dirty();
     download.disabled=locked||!saved.text||dirty();
     profileFields.disabled=locked;
-    draft.disabled=remaining===0;
+    draft.disabled=exhausted();
     description.disabled=busy;
-    adapt.disabled=locked||!saved.text||dirty()||remaining===0;
+    adapt.disabled=locked||!saved.text||dirty()||exhausted();
     letter.setDisabled(adapt.disabled,locked);
-    quota.textContent=remaining===null?'':`${remaining} de ${limit} tentativas de IA restantes hoje (horário de Brasília), compartilhadas entre montar, adaptar e gerar cartas.`;
+    quota.textContent=remaining===null?'':`${remaining} de ${limit} tentativas grátis de IA restantes hoje (horário de Brasília), compartilhadas entre montar, adaptar e gerar cartas. Créditos extras: ${credits}.`;
   }
   function reset(){
-    version++;busy=false;saved=null;remaining=null;limit=null;job=null;
+    version++;busy=false;saved=null;remaining=null;credits=0;limit=null;job=null;
     form.reset();profile.reset();builder.open=false;description.value='';output.value='';result.hidden=true;status.textContent='';
     letter.reset();
     render();
@@ -62,11 +63,15 @@ export function createMemberResume(root) {
     busy=true;status.textContent=message;render();
     try{
       const response=await action(owner,()=>current===version);
-      if(current===version)onSuccess(response);
+      if(current===version){
+        if(Number.isInteger(response?.credits))credits=response.credits;
+        onSuccess(response);
+      }
     }catch(error){
       if(current!==version)return;
-      if(error.status===429)remaining=0;
+      if(error.status===429){remaining=0;credits=0;}
       else if(Number.isInteger(error.remaining))remaining=error.remaining;
+      if(Number.isInteger(error.credits))credits=error.credits;
       onError(error.message);
     }finally{
       if(current===version){busy=false;render();}

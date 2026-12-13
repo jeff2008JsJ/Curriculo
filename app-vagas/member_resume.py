@@ -10,6 +10,7 @@ from zoneinfo import ZoneInfo
 
 from accounts import AccountError, member_path
 from cloudsync import Conflict, read_state, write_state
+import payments
 from resume import cover_letter_facts, cover_letter_text, gemini_json, make_pdf
 
 DAILY_LIMIT = 5
@@ -136,6 +137,7 @@ def get_resume(username):
         "text": saved["text"] if saved else "",
         "source": ("pdf" if saved["pdf"] else "text") if saved else None,
         "revision": remote["revision"], "remaining": quota(username), "limit": DAILY_LIMIT,
+        "credits": payments.balance(username),
     }
 
 
@@ -162,11 +164,19 @@ def with_gemini(operation, build, error_message):
         raise AccountError("A IA está ocupada. Tente novamente em instantes.", 503)
     try:
         with operation as username:
-            remaining = quota(username, reserve=True)
+            try:
+                usage = {"remaining": quota(username, reserve=True)}
+            except AccountError as error:
+                if error.status != 429:
+                    raise
+                credits = payments.spend(username)
+                if credits is None:
+                    raise
+                usage = {"remaining": 0, "credits": credits}
         try:
-            return {"text": resume_text(build(key)), "remaining": remaining}
+            return {"text": resume_text(build(key)), **usage}
         except (OSError, ValueError, KeyError, IndexError, TypeError, AttributeError, AccountError):
-            return {"error": error_message, "remaining": remaining}
+            return {"error": error_message, **usage}
     finally:
         AI_SLOTS.release()
 

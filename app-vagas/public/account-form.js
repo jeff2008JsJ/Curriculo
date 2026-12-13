@@ -48,6 +48,7 @@ export async function accountRequest(path, body, {fetcher = fetch, timeout = 250
       const error = new Error(typeof data?.error === 'string' ? data.error : 'Não foi possível acessar a conta. Tente novamente em instantes.');
       error.status = response.status;
       if (Number.isInteger(data?.remaining)) error.remaining = data.remaining;
+      if (Number.isInteger(data?.credits)) error.credits = data.credits;
       throw error;
     }
     return data;

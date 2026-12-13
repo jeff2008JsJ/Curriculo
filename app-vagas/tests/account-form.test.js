@@ -44,6 +44,12 @@ test('account request preserves backend Portuguese errors and status for field f
   await assert.rejects(accountRequest('/api/account/register', {username:'ana_silva'}, {fetcher}), error => error.status === 409 && /usuário já existe/.test(error.message));
 });
 
+test('AI errors keep the charged credit balance available to the résumé dialog', async () => {
+  const fetcher = async () => ({ok:false, status:502, json:async () => ({error:'IA indisponível.', remaining:0, credits:19})});
+  await assert.rejects(accountRequest('/api/member/resume/adapt', {}, {fetcher}),
+    error => error.status === 502 && error.remaining === 0 && error.credits === 19);
+});
+
 test('network errors, non-JSON responses, and timeout have Portuguese retry guidance', async () => {
   await assert.rejects(accountRequest('/api/account', undefined, {fetcher:async () => {throw new TypeError('Failed to fetch');}}), /Confira sua conexão/);
   await assert.rejects(accountRequest('/api/account', undefined, {fetcher:async () => ({ok:false, json:async () => {throw new SyntaxError('Unexpected token');}})}), /Tente novamente/);
