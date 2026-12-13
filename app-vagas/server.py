@@ -102,14 +102,14 @@ def valid_owner_session(cookie_header, password):
     return hmac.compare_digest(match[3], sign_owner_session(token.rsplit(".", 1)[0], password))
 
 
-def page_content(route, file):
+def page_content(route, file, owner_session=False):
     data = file.read_bytes()
     if route in MEMBER_PANELS:
         slots = dict(PANEL_SLOT.findall((PUBLIC / "member-panel.html").read_bytes()))
         data = PANEL_SLOT.sub(lambda slot: slots.get(slot[1], b""), data)
         data = data.replace(b'<html lang="pt-BR">', b'<html lang="pt-BR" data-theme-scope="member">')
     elif route in {"/painel", "/painel/"}:
-        data = PANEL_SLOT.sub(lambda slot: slot[2], data)
+        data = PANEL_SLOT.sub(lambda slot: b"" if slot[1] == b"session-logout" and not owner_session else slot[2], data)
     if route in MEMBER_PANELS | {"/", "/index.html"}:
         data = data.replace(b"  <!-- member-dialogs -->", (PUBLIC / "member-dialogs.html").read_bytes().rstrip())
     return data
@@ -121,6 +121,10 @@ class Handler(BaseHTTPRequestHandler):
     def setup(self):
         super().setup()
         self.connection.settimeout(45)
+
+    def has_owner_session(self):
+        password = os.environ.get("APP_PASSWORD", "")
+        return bool(password) and valid_owner_session(self.headers.get("Cookie"), password)
 
     def authorized(self):
         """On Vercel, replace Devin's proxy login with a private app password."""
@@ -234,8 +238,10 @@ class Handler(BaseHTTPRequestHandler):
                     account, token = (accounts.register if registering else accounts.login)(payload)
                     self.json_reply(200, {"account": account, "redirect": "/meu-painel"}, cookie=token)
             elif route == "/api/account/logout":
-                accounts.logout(self.headers.get("Cookie"))
-                self.json_reply(200, {"account": None}, cookie="")
+                owner_session = self.has_owner_session()
+                if not owner_session:
+                    accounts.logout(self.headers.get("Cookie"))
+                self.json_reply(200, {"account": None}, cookie="", secure_cookie=owner_session)
             elif route == "/api/account/delete":
                 accounts.delete_account(self.member(), payload, before_delete=payments.require_no_pending_pix)
                 self.json_reply(200, {"account": None}, cookie="")
@@ -320,8 +326,11 @@ class Handler(BaseHTTPRequestHandler):
                 return
             try:
                 if route == "/api/account":
-                    current = accounts.session(self.headers.get("Cookie"))
-                    self.json_reply(200, {"account": current["account"] if current else None})
+                    if self.has_owner_session():
+                        self.json_reply(200, {"account": None, "ownerSession": True})
+                    else:
+                        current = accounts.session(self.headers.get("Cookie"))
+                        self.json_reply(200, {"account": current["account"] if current else None})
                 elif route == "/api/member/resume":
                     self.json_reply(200, member_resume.get_resume(self.member()["account"]["username"]))
                 elif route == "/api/member/resume/pdf":
@@ -372,7 +381,7 @@ class Handler(BaseHTTPRequestHandler):
         elif route in FILES or route in MEMBER_PANELS:
             file, mime = FILES["/painel" if route in MEMBER_PANELS else route]
             try:
-                data = page_content(route, file)
+                data = page_content(route, file, route in {"/painel", "/painel/"} and self.has_owner_session())
             except OSError:
                 self.send_error(503, "Arquivo indisponivel")
                 return

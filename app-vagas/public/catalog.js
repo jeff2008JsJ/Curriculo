@@ -16,7 +16,7 @@ const deleteDialog=$('#delete-account-dialog');
 const defaultFilters={query:'',area:'Todas',modality:'Todas',uf:'',city:'',period:'',status:'Todos',pcdOnly:false};
 const filters={...defaultFilters};
 let catalog=[], state={jobs:[],dismissedFeedKeys:[]}, account=null, key=VISITOR_KEY, writable=true;
-let view='explore', refreshing=false, cloud=null, epoch=0, timer, accountBusy=false;
+let view='explore', refreshing=false, cloud=null, epoch=0, timer, accountBusy=false, ownerSession=false;
 const today=()=>{const date=new Date();return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`;};
 const notify=message=>{clearTimeout(timer);$('#toast').textContent=message;$('#toast').hidden=false;timer=setTimeout(()=>$('#toast').hidden=true,6000);};
 const read=()=>loadVisitorState(localStorage,key);
@@ -162,16 +162,17 @@ async function refresh({manual=false}={}){
 }
 $('#refresh-catalog').addEventListener('click',()=>refresh({manual:true}));
 $('#open-member-resume').addEventListener('click',()=>memberResume.open());
-function switchAccount(next){
+function switchAccount(next,nextOwnerSession=false){
   cloud?.stop();
   if(deleteDialog.open&&accountKey(next)!==accountKey(account))deleteDialog.close();
-  account=next;epoch++;const currentEpoch=epoch;
+  account=next;ownerSession=nextOwnerSession;epoch++;const currentEpoch=epoch;
   pixCheckout.setAccount(accountKey(account));
   memberResume.setAccount(account);$('#open-member-resume').hidden=!account;
   cloud=null;key=account?memberKey(accountKey(account)):VISITOR_KEY;loadLocal();render();
   $('#open-account').textContent=account?`${account.name} · Minha conta`:'Entrar / Criar conta';
+  $('#open-account').hidden=ownerSession;
   $('#my-panel').hidden=!account;
-  $('#logout').hidden=!account;$('#sync-member').hidden=!account;$('#open-delete-account').hidden=!account;
+  $('#logout').hidden=!account&&!ownerSession;$('#sync-member').hidden=!account;$('#open-delete-account').hidden=!account;
   setMemberTheme(account);
   $('#member-sync-state').textContent=account?'Verificando suas vagas na nuvem…':'Você está navegando sem conta. Suas vagas ficam apenas neste navegador.';
   if(!account)return;
@@ -189,7 +190,9 @@ async function checkAccount(){
   try{
     const result=await accountRequest('/api/account');
     if(accountBusy||currentEpoch!==epoch)return;
-    if(accountKey(result.account)!==accountKey(account))switchAccount(result.account);else cloud?.run();
+    const nextOwnerSession=result.ownerSession===true;
+    if(accountKey(result.account)!==accountKey(account)||nextOwnerSession!==ownerSession)switchAccount(result.account,nextOwnerSession);
+    else cloud?.run();
   }catch{if(!account&&!accountBusy&&currentEpoch===epoch)$('#member-sync-state').textContent='Login temporariamente indisponível. Você pode explorar e salvar vagas neste navegador.';}
 }
 $('#sync-member').addEventListener('click',()=>cloud?.run());
