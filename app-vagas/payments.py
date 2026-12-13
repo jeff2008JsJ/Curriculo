@@ -197,9 +197,9 @@ def checked_status(username, payment_id, *, initial_code=None):
 def require_no_pending_pix(username):
     state = read_ledger(username)["state"]
     active = state["active"]
-    if not active or active["id"] in state["credited"]:
+    if not active or not active["id"] or active["id"] in state["credited"]:
         return
-    if available() and active["id"]:
+    if available():
         result = checked_status(username, active["id"])
         if result["status"] in {"approved", "closed", "none"}:
             return

@@ -255,6 +255,17 @@ class MemberResumeTest(unittest.TestCase):
                 self.assertEqual(self.request(path, password, token=alice)[0], 200)
                 self.assertNotIn(payments.ledger_path("alice"), self.blob.docs)
 
+    def test_account_can_be_deleted_after_pix_creation_fails_before_returning_an_id(self):
+        alice = self.register("alice")
+        payer = {"email": "alice@example.test", "cpf": "529.982.247-25"}
+        with patch.dict(os.environ, {"MERCADO_PAGO_ACCESS_TOKEN": "test-pix"}):
+            with patch("payments.provider", side_effect=accounts.AccountError("Falha temporária no provedor.", 502)) as provider:
+                self.assertEqual(self.request("/api/member/pix", payer, token=alice)[0], 502)
+                self.assertIsNone(payments.read_ledger("alice")["state"]["active"]["id"])
+                self.assertEqual(self.request("/api/account/delete", {"password": PASSWORD}, token=alice)[0], 200)
+                self.assertEqual(provider.call_count, 1)
+        self.assertNotIn(payments.ledger_path("alice"), self.blob.docs)
+
     def test_provider_sees_only_own_resume_and_quota_is_independent(self):
         alice = self.register("alice")
         bruno = self.register("bruno")
