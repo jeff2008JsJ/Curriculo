@@ -101,6 +101,7 @@ function clearFilters(){
 }
 $('#clear-filters').addEventListener('click',clearFilters);
 document.querySelectorAll('[data-view]').forEach(button=>button.addEventListener('click',()=>{view=button.dataset.view;clearFilters();}));
+document.querySelectorAll('[data-explore]').forEach(link=>link.addEventListener('click',()=>{view='explore';clearFilters();}));
 $('#catalog-list').addEventListener('click',async event=>{
   const button=event.target.closest('button[data-action]');if(!button)return;
   const id=button.closest('[data-job]').dataset.job;
