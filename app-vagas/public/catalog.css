@@ -17,7 +17,7 @@ html { scroll-padding-top: 24px; }
 .site-nav { display: flex; gap: 22px; margin-inline: auto; }
 .site-nav a { font-size: 13px; font-weight: 600; text-decoration: none; padding-block: 12px; color: var(--text-muted); }
 .site-nav a:hover { color: var(--accent); text-decoration: underline; text-underline-offset: 5px; }
-.account-links { gap: 4px 12px; max-width: 380px; }
+.account-links { gap: 4px 12px; max-width: 380px; margin-inline-start: auto; }
 .account-links .private-link { flex-basis: 100%; text-align: right; font-size: 11px; padding: 0; }
 #open-account { border: 1px solid var(--control-border); border-radius: 9px; padding-inline: 15px; font-weight: 650; }
 .hero { position: relative; display: grid; grid-template-columns: 1.25fr 1fr; gap: 20px; border: 0; border-radius: 24px; padding: 54px 48px; overflow: hidden; color: #fff; background: radial-gradient(ellipse at 95% 5%, #285a60 0, transparent 48%), #122e38; }
