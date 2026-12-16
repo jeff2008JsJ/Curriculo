@@ -60,6 +60,7 @@ jobs:
           python-version: "3.12"
       - name: Rodar candidaturas no modo selecionado
         env:
+          GITHUB_TOKEN: ${{ github.token }}
           GMAIL_USER: ${{ secrets.GMAIL_USER }}
           GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
@@ -68,9 +69,9 @@ jobs:
           VAGAS_CSV: ${{ secrets.VAGAS_CSV }}
         run: |
           if [ "$MODO" = "enviar" ]; then
-            python robo.py --enviar
+            python robo.py --buscar-vagas --enviar
           else
-            python robo.py --dry-run
+            python robo.py --buscar-vagas --dry-run
           fi
       - name: Salvar histórico dos envios, inclusive após uma falha parcial
         if: ${{ !cancelled() && env.MODO == 'enviar' }}
