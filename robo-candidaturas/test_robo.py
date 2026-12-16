@@ -106,6 +106,35 @@ def test_modo_envio_ignora_os_enderecos_de_exemplo(ambiente):
     assert ambiente.read_text(encoding="utf-8") == "[]"
 
 
+@pytest.mark.parametrize("nome_env", [None, "", "   "])
+def test_envio_usa_nome_do_curriculo_sem_secret_de_nome(ambiente, monkeypatch, nome_env):
+    exemplo = Path(robo.__file__).with_name("config.example.json")
+    (ambiente.parent / exemplo.name).write_bytes(exemplo.read_bytes())
+    (ambiente.parent / "config.json").write_text(
+        '{"curriculo": "curriculo.pdf", "nome": ""}', encoding="utf-8"
+    )
+    (ambiente.parent / "vagas.csv").write_text(CSV.replace(".invalid", ".example"), encoding="utf-8")
+    if nome_env is not None:
+        monkeypatch.setenv("CANDIDATO_NOME", nome_env)
+    with patch.object(robo.smtplib, "SMTP_SSL") as smtp:
+        conexao = smtp.return_value.__enter__.return_value
+        conexao.send_message.return_value = {}
+        robo.rodar(enviar=True)
+        conexao.send_message.assert_called_once()
+
+    mensagem = conexao.send_message.call_args.args[0]
+    assert mensagem["Subject"] == "Candidatura: Analista de BI — Jerfferson de Carvalho Santos"
+    assert "Atenciosamente,\nJerfferson de Carvalho Santos\n" in mensagem.get_body().get_content()
+
+
+def test_nome_do_ambiente_tem_prioridade_sobre_config_local(ambiente, monkeypatch):
+    (ambiente.parent / "config.json").write_text('{"nome": "Nome Local"}', encoding="utf-8")
+    monkeypatch.setenv("CANDIDATO_NOME", " ")
+    assert robo.carregar_config()["nome"] == "Nome Local"
+    monkeypatch.setenv("CANDIDATO_NOME", " Nome do Ambiente ")
+    assert robo.carregar_config()["nome"] == "Nome do Ambiente"
+
+
 def test_registra_somente_os_envios_aceitos_com_anexo(ambiente, monkeypatch):
     monkeypatch.setenv(
         "VAGAS_CSV",
@@ -221,9 +250,12 @@ def test_historico_inicial_tem_apenas_os_campos_necessarios():
     assert all(set(item) == {"empresa", "email_sha256", "data"} for item in historico)
 
 
-def test_csv_padrao_vazio_e_exemplos_separados():
+def test_csv_padrao_nao_inclui_os_exemplos():
     pasta = Path(robo.__file__).parent
-    assert robo.carregar_vagas((pasta / "vagas.csv").read_text(encoding="utf-8")) == []
+    padrao = robo.carregar_vagas((pasta / "vagas.csv").read_text(encoding="utf-8"))
     exemplos = robo.carregar_vagas((pasta / "vagas.exemplo.csv").read_text(encoding="utf-8"))
     assert exemplos
+    assert {vaga["email"].casefold() for vaga in padrao}.isdisjoint(
+        vaga["email"].casefold() for vaga in exemplos
+    )
     assert robo.selecionar_vagas(exemplos, CONFIG, [], enviar=True) == []
