@@ -109,6 +109,16 @@ def test_extrai_email_sem_marcadores_markdown(endereco):
     assert vaga["email"] == "rh@empresa.invalid.com"
 
 
+@pytest.mark.parametrize("titulo", ["Como se candidatar", "How to apply"])
+def test_formulario_na_secao_de_candidatura_nao_usa_email_de_outra_secao(titulo):
+    corpo = (
+        CORPO.split("### Como se candidatar")[0]
+        + f"### {titulo}\nPreencha o [formulário](https://empresa.invalid/formulario?contato=form@empresa.invalid.com).\n"
+        + "### Contato da agência\nEnvie seu currículo para nosso cadastro geral: contato@empresa.invalid.com."
+    )
+    assert buscar_vagas.vaga_da_issue(issue(body=corpo), FONTE, AGORA.date(), {"metalfrio"}) is None
+
+
 def test_falha_da_api_e_repo_privado_nao_impedem_consultar_outra_fonte(capsys):
     config = dict(CONFIG, fontes_github=["brasil/indisponivel", "brasil/privado", FONTE])
     with patch.object(buscar_vagas, "urlopen", side_effect=[

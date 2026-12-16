@@ -44,13 +44,17 @@ def secoes_markdown(corpo):
 
 
 def email_candidatura(corpo, secoes):
-    trechos = [linha for titulo, itens in secoes.items() if COMO_CANDIDATAR.search(titulo)
-               for trecho in itens for linha in trecho.splitlines()]
-    trechos.extend(linha for linha in corpo.splitlines() if COMO_CANDIDATAR.search(normalizar(linha)))
+    secoes_candidatura = [trecho for titulo, itens in secoes.items() if COMO_CANDIDATAR.search(titulo)
+                          for trecho in itens]
+    if secoes_candidatura:
+        trechos = [linha for trecho in secoes_candidatura for linha in trecho.splitlines()]
+    else:
+        trechos = [linha for linha in corpo.splitlines() if COMO_CANDIDATAR.search(normalizar(linha))]
     emails = set()
     for trecho in trechos:
         if re.search(r"\b(?:duvidas|perguntas|nao (?:envie|enviar)|exemplo)\b", normalizar(trecho)):
             continue
+        trecho = re.sub(r"https?://[^\s)>]+", "", trecho, flags=re.I)
         trecho = CONTATO_MARCADO.sub(r"<\g<email>>", trecho)
         for contato in CONTATO.findall(trecho):
             email = contato.casefold()
