@@ -46,10 +46,11 @@ def email_valido(email):
 
 def carregar_config():
     config = json.loads((PASTA / "config.example.json").read_text(encoding="utf-8"))
+    nome_padrao = config["nome"]
     local = PASTA / "config.json"
     if local.exists():
         config.update(json.loads(local.read_text(encoding="utf-8")))
-    config["nome"] = os.environ.get("CANDIDATO_NOME", config["nome"]).strip()
+    config["nome"] = os.environ.get("CANDIDATO_NOME", "").strip() or config["nome"].strip() or nome_padrao
     config["telefone"] = os.environ.get("CANDIDATO_TELEFONE", config["telefone"]).strip()
     if type(config["limite_diario"]) is not int or not 1 <= config["limite_diario"] <= LIMITE_MAXIMO:
         raise ValueError("limite_diario deve ser um inteiro de 1 a 5 por rodada.")
@@ -220,8 +221,8 @@ def rodar(enviar):
 
     remetente = os.environ.get("GMAIL_USER", "").strip()
     senha = os.environ.get("GMAIL_APP_PASSWORD", "")
-    if not email_valido(remetente) or not senha or not config["nome"]:
-        raise ValueError("Configure GMAIL_USER, GMAIL_APP_PASSWORD e o nome antes de enviar.")
+    if not email_valido(remetente) or not senha:
+        raise ValueError("Configure GMAIL_USER e GMAIL_APP_PASSWORD antes de enviar.")
     pdf = (PASTA / config["curriculo"]).read_bytes()
     if not pdf.startswith(b"%PDF-"):
         raise ValueError("O arquivo do currículo não é um PDF.")
