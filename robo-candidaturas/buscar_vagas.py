@@ -10,7 +10,7 @@ from robo import EMAIL, PASTA, carregar_config, carregar_historico, chave_empres
 
 
 REPOSITORIO = re.compile(r"[a-z0-9][a-z0-9-]*/[a-z0-9][a-z0-9_.-]*", re.IGNORECASE | re.ASCII)
-CABECALHO = re.compile(r"^#{1,6}[ \t]+(.+)$", re.MULTILINE)
+CABECALHO = re.compile(r"^(?P<nivel>#{1,6})[ \t]+(?P<titulo>.+)$", re.MULTILINE)
 CONTATO = re.compile(r"(?<![\w.@+-])" + EMAIL.pattern + r"(?![\w@-]|\.[\w-])", EMAIL.flags)
 CONTATO_MARCADO = re.compile(
     r"(?P<marca>\*{1,3}|`{1,3})(?P<email>" + EMAIL.pattern + r")(?P=marca)", EMAIL.flags
@@ -42,13 +42,30 @@ def secoes_markdown(corpo):
     titulos = list(CABECALHO.finditer(corpo))
     for i, titulo in enumerate(titulos):
         fim = titulos[i + 1].start() if i + 1 < len(titulos) else len(corpo)
-        secoes.setdefault(normalizar(titulo[1]), []).append(corpo[titulo.end():fim].strip())
+        secoes.setdefault(normalizar(titulo["titulo"]), []).append(corpo[titulo.end():fim].strip())
     return secoes
 
 
-def email_candidatura(corpo, secoes):
-    secoes_candidatura = [trecho for titulo, itens in secoes.items() if COMO_CANDIDATAR.search(titulo)
-                          for trecho in itens]
+def secoes_de_candidatura(corpo):
+    secoes = []
+    inicio = None
+    nivel = 0
+    for cabecalho in CABECALHO.finditer(corpo):
+        nivel_atual = len(cabecalho["nivel"])
+        if inicio is not None:
+            if nivel_atual > nivel:
+                continue
+            secoes.append(corpo[inicio:cabecalho.start()])
+            inicio = None
+        if COMO_CANDIDATAR.search(normalizar(cabecalho["titulo"])):
+            inicio, nivel = cabecalho.start(), nivel_atual
+    if inicio is not None:
+        secoes.append(corpo[inicio:])
+    return secoes
+
+
+def email_candidatura(corpo):
+    secoes_candidatura = secoes_de_candidatura(corpo)
     if secoes_candidatura:
         trechos = [linha for trecho in secoes_candidatura for linha in trecho.splitlines()]
     else:
@@ -138,7 +155,7 @@ def vaga_da_issue(issue, repo, hoje, bloqueadas):
                 if data_final < hoje:
                     return None
     local = local_e_modalidade(titulo, secoes, etiquetas)
-    email = email_candidatura(corpo, secoes)
+    email = email_candidatura(corpo)
     if not local or not email:
         return None
     empresa_cargo = empresa_e_cargo(titulo, corpo, secoes, email)

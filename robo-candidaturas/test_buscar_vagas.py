@@ -119,6 +119,21 @@ def test_formulario_na_secao_de_candidatura_nao_usa_email_de_outra_secao(titulo)
     assert buscar_vagas.vaga_da_issue(issue(body=corpo), FONTE, AGORA.date(), {"metalfrio"}) is None
 
 
+@pytest.mark.parametrize("secao", [
+    "## Como se candidatar: rh@empresa.invalid.com",
+    "## How to apply\n### By email\nrh@empresa.invalid.com",
+    "## Como se candidatar\n### Por e-mail: rh@empresa.invalid.com",
+])
+@pytest.mark.parametrize("nivel_seguinte", ["##", "#"])
+def test_le_email_do_cabecalho_ou_subsecao_sem_incluir_proxima_secao(secao, nivel_seguinte):
+    corpo = (
+        CORPO.split("### Como se candidatar")[0] + secao
+        + f"\n{nivel_seguinte} Contato geral\ncontato@recrutadora.invalid.com"
+    )
+    vaga = buscar_vagas.vaga_da_issue(issue(body=corpo), FONTE, AGORA.date(), {"metalfrio"})
+    assert vaga["email"] == "rh@empresa.invalid.com"
+
+
 @pytest.mark.parametrize("campo", ["Requirements", "Technologies"])
 def test_filtra_palavra_chave_em_campos_ingleses_apos_descricao_longa(campo):
     corpo = (
