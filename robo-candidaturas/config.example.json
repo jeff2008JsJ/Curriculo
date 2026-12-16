@@ -4,5 +4,7 @@
   "curriculo": "../curriculo.pdf",
   "palavras_chave": ["Analista de Dados Jr", "BI", "Automação de Processos", "Python", "SQL", "Power BI"],
   "limite_diario": 5,
-  "empresas_bloqueadas": ["Metalfrio"]
+  "empresas_bloqueadas": ["Metalfrio"],
+  "fontes_github": ["backend-br/vagas", "frontendbr/vagas", "react-brasil/vagas", "qa-brasil/vagas"],
+  "idade_maxima_vaga_dias": 30
 }

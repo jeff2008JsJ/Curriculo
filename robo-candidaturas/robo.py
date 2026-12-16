@@ -199,7 +199,7 @@ def registrar_resultado(caminho, historico, vaga, *, falha=False):
     historico.append(registro)
 
 
-def rodar(enviar):
+def rodar(enviar, *, buscar=False):
     config = carregar_config()
     historico_arquivo = PASTA / "enviadas.json"
     historico = carregar_historico(historico_arquivo)
@@ -207,6 +207,16 @@ def rodar(enviar):
     if not csv_texto:
         csv_texto = (PASTA / "vagas.csv").read_text(encoding="utf-8")
     vagas = carregar_vagas(csv_texto)
+    if buscar:
+        from buscar_vagas import buscar_vagas
+
+        novas = buscar_vagas(config, os.environ.get("GITHUB_TOKEN"))
+        links = {vaga["link"].casefold().rstrip("/") for vaga in vagas if vaga["link"]}
+        for vaga in novas:
+            link = vaga["link"].casefold().rstrip("/")
+            if link not in links:
+                vagas.append(vaga)
+                links.add(link)
     selecionadas = selecionar_vagas(vagas, config, historico, enviar=enviar)
     print(f"{len(vagas)} vaga(s) lida(s); {len(selecionadas)} selecionada(s) nesta rodada.")
     if not enviar:
@@ -262,9 +272,10 @@ def main():
     modo = parser.add_mutually_exclusive_group()
     modo.add_argument("--dry-run", action="store_true", help="simular sem enviar (padrão)")
     modo.add_argument("--enviar", action="store_true", help="enviar e-mails reais")
+    parser.add_argument("--buscar-vagas", action="store_true", help="consultar também anúncios públicos no GitHub")
     args = parser.parse_args()
     try:
-        rodar(args.enviar)
+        rodar(args.enviar, buscar=args.buscar_vagas)
     except ValueError as erro:
         print(f"Configuração ou dados inválidos: {erro}", file=sys.stderr)
         return 1

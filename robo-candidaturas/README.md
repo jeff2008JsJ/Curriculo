@@ -1,6 +1,6 @@
 # Robô de candidaturas
 
-O robô lê uma lista de vagas que você já revisou e prepara candidaturas em português com o `curriculo.pdf` da raiz em anexo. Ele não busca vagas sozinho, não altera o currículo e não depende do `app-vagas/` nem da Vercel.
+O robô combina vagas que você já revisou com uma busca opcional em anúncios públicos e prepara candidaturas em português com o `curriculo.pdf` da raiz em anexo. Ele não altera o currículo e não depende do `app-vagas/` nem da Vercel.
 
 ## Prepare a lista e simule
 
@@ -11,6 +11,15 @@ O robô lê uma lista de vagas que você já revisou e prepara candidaturas em p
 O nome padrão da assinatura é **Jerfferson de Carvalho Santos**, como no currículo. Para personalizar, copie `config.example.json` para `config.json` e ajuste `nome` e, opcionalmente, `telefone`. Um valor não vazio de `CANDIDATO_NOME` tem prioridade; se estiver ausente ou em branco, vale o nome local ou, na falta dele, o padrão. Você também pode usar `CANDIDATO_TELEFONE` no ambiente. Não publique a lista de contatos reais no repositório: use a cópia local sem adicioná-la ao Git ou passe o CSV pela variável de ambiente `VAGAS_CSV`.
 
 O robô busca as palavras-chave no cargo e na descrição, sem distinguir maiúsculas e acentos. Ele ignora e-mails inválidos, bloqueia sempre a Metalfrio e não repete empresas nem endereços já registrados. A opção `limite_diario` limita o número de envios **por rodada**, de 1 a 5; rodar novamente no mesmo dia permite uma nova rodada.
+
+## Busque vagas públicas
+
+- Rode `python buscar_vagas.py` para consultar as fontes e contar os anúncios elegíveis, sem enviar e-mails.
+- Rode `python robo.py --buscar-vagas` para simular a rodada com a lista manual primeiro e os anúncios públicos depois. A busca não sobrescreve o CSV manual nem grava os anúncios coletados: a cada rodada, só usa os que a API ainda lista como abertos.
+
+A busca consulta issues abertas de [Backend Brasil](https://github.com/backend-br/vagas), [Frontend Brasil](https://github.com/frontendbr/vagas), [React Brasil](https://github.com/react-brasil/vagas) e [QA Brasil](https://github.com/qa-brasil/vagas). Ajuste `fontes_github` e `idade_maxima_vaga_dias` (padrão: 30) em `config.json` para mudar as fontes e a janela. O robô consulta até três páginas de 100 issues por fonte, da mais recente para a mais antiga. Ele só aceita anúncios remotos ou situados em São Paulo/SP (inclusive híbridos em São Paulo), que indiquem explicitamente um e-mail de candidatura e passem nos filtros de palavras-chave, bloqueio e histórico. Anúncios que indicam apenas um formulário ou um e-mail genérico de contato não servem.
+
+O token `GITHUB_TOKEN` é opcional no terminal; a API anônima tem um limite menor de chamadas. Se uma fonte falhar, o robô segue com as outras e com a lista manual. Nenhum novo secret precisa ser configurado no GitHub Actions.
 
 ## Envie pelo Gmail
 
@@ -25,7 +34,7 @@ O robô busca as palavras-chave no cargo e na descrição, sem distinguir maiús
 
 Em **Settings → Secrets and variables → Actions**, configure os dois segredos obrigatórios: `GMAIL_USER` e `GMAIL_APP_PASSWORD`. `CANDIDATO_NOME`, `CANDIDATO_TELEFONE` e `GEMINI_API_KEY` são opcionais. A lista de vagas pode vir do segredo opcional `VAGAS_CSV` (conteúdo completo do CSV, com cabeçalho); sem ele, o workflow lê `vagas.csv`.
 
-Acesse **Actions → Robô de candidaturas → Run workflow** na branch `main`. A opção padrão é `dry-run`; selecione `enviar` apenas para uma rodada real. A execução diária está prevista para **13:00 UTC** e também começa em modo de simulação. Depois de revisar a configuração, crie a variável do repositório `ROBO_ENVIO_AGENDADO` com valor `true` para ativar o envio real agendado. Remova a variável para voltar a apenas simular.
+Acesse **Actions → Robô de candidaturas → Run workflow** na branch `main`. O workflow combina o CSV com a busca pública usando o token fornecido pelo GitHub. A opção padrão é `dry-run`; selecione `enviar` apenas para uma rodada real. A execução diária está prevista para **13:00 UTC** e também começa em modo de simulação. Depois de revisar a configuração, crie a variável do repositório `ROBO_ENVIO_AGENDADO` com valor `true` para ativar o envio real agendado. Remova a variável para voltar a apenas simular.
 
 O arquivo `enviadas.json` guarda o nome da empresa, a data e uma impressão SHA-256 do endereço (sem gravar o endereço em texto aberto). O robô registra os envios aceitos e marca recusas permanentes do destinatário como `falha`, sem repetir o contato nem consumir a cota da rodada. Como o repositório é público, nomes de empresas e datas registrados também ficam públicos. Quando o histórico mudar, o workflow tenta gravá-lo em `main`. Se o GitHub bloquear o push ou uma rodada for interrompida, confira a pasta **Enviados** do Gmail e reconcilie o histórico antes de tentar novamente. Não use o envio local em paralelo com o GitHub Actions: mantenha uma única fonte de histórico.
 
@@ -40,4 +49,4 @@ python -m pip install -r requirements.txt
 python -m pytest -q
 ```
 
-Os testes simulam o SMTP e o Gemini: não enviam e-mails e não exigem segredos.
+Os testes simulam a busca no GitHub, o SMTP e o Gemini: não enviam e-mails e não exigem segredos.
