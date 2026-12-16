@@ -1,0 +1,43 @@
+# Robô de candidaturas
+
+O robô lê uma lista de vagas que você já revisou e prepara candidaturas em português com o `curriculo.pdf` da raiz em anexo. Ele não busca vagas sozinho, não altera o currículo e não depende do `app-vagas/` nem da Vercel.
+
+## Prepare a lista e simule
+
+1. Use Python 3.12 e abra um terminal na pasta `robo-candidaturas/`.
+2. Use `vagas.csv` como referência. As colunas são `empresa,cargo,email,local,modalidade,link,descricao`. Um campo com vírgula deve ficar entre aspas. Inclua apenas vagas abertas cujo canal de candidatura aceite currículo por e-mail.
+3. Rode `python robo.py` ou `python robo.py --dry-run`. A simulação lista as vagas selecionadas sem chamar o Gmail ou o Gemini e sem alterar o histórico. Os endereços de exemplo são ignorados se você executar no modo de envio.
+
+Se quiser, copie `config.example.json` para `config.json` e preencha `nome` e, opcionalmente, `telefone`. Também é possível usar `CANDIDATO_NOME` e `CANDIDATO_TELEFONE` no ambiente. Não publique a lista de contatos reais no repositório: use a cópia local sem adicioná-la ao Git ou passe o CSV pela variável de ambiente `VAGAS_CSV`.
+
+O robô busca as palavras-chave no cargo e na descrição, sem distinguir maiúsculas e acentos. Ele ignora e-mails inválidos, bloqueia sempre a Metalfrio e não repete empresas nem endereços já registrados. A opção `limite_diario` limita o número de envios **por rodada**, de 1 a 5; rodar novamente no mesmo dia permite uma nova rodada.
+
+## Envie pelo Gmail
+
+1. Ative a [verificação em duas etapas](https://myaccount.google.com/signinoptions/two-step-verification) na Conta Google.
+2. Crie uma [senha de app](https://myaccount.google.com/apppasswords) para o robô. Se essa opção estiver indisponível, verifique as regras de segurança da conta com o suporte do Google ou o administrador do Workspace.
+3. Configure `GMAIL_USER` com seu endereço Gmail e `GMAIL_APP_PASSWORD` com a senha de app. Não use sua senha normal e não salve a senha de app em arquivos ou no Git. O robô usa `smtp.gmail.com` com TLS na porta 465.
+4. Confira a simulação novamente; quando quiser enviar, execute `python robo.py --enviar`.
+
+`GEMINI_API_KEY` é opcional. Ela permite ao Gemini personalizar uma frase do e-mail usando somente empresa, cargo e descrição da vaga. O PDF, o endereço do destinatário e os dados da assinatura não são enviados ao Gemini. Sem chave ou se a API falhar, o robô usa o texto padrão.
+
+## GitHub Actions
+
+Em **Settings → Secrets and variables → Actions**, configure os segredos `GMAIL_USER`, `GMAIL_APP_PASSWORD`, `CANDIDATO_NOME` e `VAGAS_CSV` (conteúdo completo do CSV, com cabeçalho). `CANDIDATO_TELEFONE` e `GEMINI_API_KEY` são opcionais. Sem o CSV privado, o workflow só tem acesso às vagas fictícias e não envia para elas.
+
+Acesse **Actions → Robô de candidaturas → Run workflow** na branch `main`. A opção padrão é `dry-run`; selecione `enviar` apenas para uma rodada real. A execução diária está prevista para **13:00 UTC** e também começa em modo de simulação. Depois de revisar a configuração, crie a variável do repositório `ROBO_ENVIO_AGENDADO` com valor `true` para ativar o envio real agendado. Remova a variável para voltar a apenas simular.
+
+O arquivo `enviadas.json` guarda o nome da empresa, a data e uma impressão SHA-256 do endereço (sem gravar o endereço em texto aberto) e é atualizado após cada envio aceito pelo Gmail. Como o repositório é público, nomes de empresas e datas registrados também ficam públicos. Quando houver um envio, o workflow tenta gravar o histórico em `main`. Se o GitHub bloquear o push ou uma rodada for interrompida, confira a pasta **Enviados** do Gmail e reconcilie o histórico antes de tentar novamente. Não use o envio local em paralelo com o GitHub Actions: mantenha uma única fonte de histórico.
+
+### Agendamento local (opcional)
+
+No Linux, use `crontab -e` e, por exemplo, `0 10 * * * /usr/bin/python3 /caminho/Curriculo/robo-candidaturas/robo.py --dry-run`. No Windows, crie uma tarefa diária no **Agendador de Tarefas**: use o caminho do `python.exe` como programa e o caminho absoluto de `robo.py` entre aspas, seguido de `--dry-run`, como argumentos. Configure as credenciais no ambiente da conta que executará a tarefa antes de trocar `--dry-run` por `--enviar`.
+
+## Testes
+
+```sh
+python -m pip install -r requirements.txt
+python -m pytest -q
+```
+
+Os testes simulam o SMTP e o Gemini: não enviam e-mails e não exigem segredos.
