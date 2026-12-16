@@ -119,6 +119,19 @@ def test_formulario_na_secao_de_candidatura_nao_usa_email_de_outra_secao(titulo)
     assert buscar_vagas.vaga_da_issue(issue(body=corpo), FONTE, AGORA.date(), {"metalfrio"}) is None
 
 
+@pytest.mark.parametrize("campo", ["Requirements", "Technologies"])
+def test_filtra_palavra_chave_em_campos_ingleses_apos_descricao_longa(campo):
+    corpo = (
+        "### Job description\n" + "Maintain internal tools and reports. " * 20
+        + f"\n### {campo}\nSQL\n"
+        + "### Location\nRemote\n"
+        + "### How to apply\nrh@empresa.invalid.com"
+    )
+    anuncio = issue(title="[Remote] Support Analyst", body=corpo)
+    vaga = buscar_vagas.vaga_da_issue(anuncio, FONTE, AGORA.date(), {"metalfrio"})
+    assert robo.selecionar_vagas([vaga], CONFIG, []) == [vaga]
+
+
 def test_falha_da_api_e_repo_privado_nao_impedem_consultar_outra_fonte(capsys):
     config = dict(CONFIG, fontes_github=["brasil/indisponivel", "brasil/privado", FONTE])
     with patch.object(buscar_vagas, "urlopen", side_effect=[

@@ -22,6 +22,9 @@ COMO_CANDIDATAR = re.compile(
 SECOES_LOCAL = {
     "local", "localizacao", "local de trabalho", "location", "modelo de trabalho", "work model", "modalidade"
 }
+SECOES_DESCRICAO = (
+    "descricao da vaga", "job description", "requisitos", "requirements", "tecnologias", "technologies", "opportunity"
+)
 DOMINIOS_EXEMPLO = {"example.com", "example.org", "example.net", "exemplo.com", "exemplo.com.br"}
 DOMINIOS_PESSOAIS = {"gmail.com", "outlook.com", "hotmail.com", "yahoo.com", "yahoo.com.br", "icloud.com"}
 
@@ -143,7 +146,7 @@ def vaga_da_issue(issue, repo, hoje, bloqueadas):
         return None
     empresa, cargo = empresa_cargo
     descricao = " ".join(
-        trecho for campo in ("descricao da vaga", "job description", "requisitos", "tecnologias", "opportunity")
+        trecho for campo in SECOES_DESCRICAO
         for trecho in secoes.get(campo, [])
     )
     return {
@@ -153,7 +156,7 @@ def vaga_da_issue(issue, repo, hoje, bloqueadas):
         "local": local[0],
         "modalidade": local[1],
         "link": f"https://github.com/{repo}/issues/{issue['number']}",
-        "descricao": " ".join(CONTATO.sub("", descricao).split())[:500],
+        "descricao": " ".join(CONTATO.sub("", descricao).split()),
     }
 
 
