@@ -6,7 +6,7 @@ on:
       - "robo-candidaturas/**"
       - ".github/workflows/robo-candidaturas.yml"
   schedule:
-    - cron: "0 13 * * *"
+    - cron: "23 12 * * *"
   workflow_dispatch:
     inputs:
       modo:
