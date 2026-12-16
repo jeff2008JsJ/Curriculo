@@ -97,6 +97,18 @@ def test_busca_remota_em_anuncio_sem_formulario_padrao():
     assert vaga["empresa"] == "Equipe XYZ"
 
 
+@pytest.mark.parametrize("endereco", [
+    "Meu endereço é **rh@empresa.invalid.com**.",
+    "Envie para `rh@empresa.invalid.com`.",
+    "Envie para <rh@empresa.invalid.com>.",
+    "[E-mail](mailto:rh@empresa.invalid.com)",
+])
+def test_extrai_email_sem_marcadores_markdown(endereco):
+    anuncio = issue(body=CORPO.split("Envie")[0] + endereco)
+    vaga = buscar_vagas.vaga_da_issue(anuncio, FONTE, AGORA.date(), {"metalfrio"})
+    assert vaga["email"] == "rh@empresa.invalid.com"
+
+
 def test_falha_da_api_e_repo_privado_nao_impedem_consultar_outra_fonte(capsys):
     config = dict(CONFIG, fontes_github=["brasil/indisponivel", "brasil/privado", FONTE])
     with patch.object(buscar_vagas, "urlopen", side_effect=[

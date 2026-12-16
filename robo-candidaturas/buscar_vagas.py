@@ -12,6 +12,9 @@ from robo import EMAIL, PASTA, carregar_config, carregar_historico, chave_empres
 REPOSITORIO = re.compile(r"[a-z0-9][a-z0-9-]*/[a-z0-9][a-z0-9_.-]*", re.IGNORECASE | re.ASCII)
 CABECALHO = re.compile(r"^#{1,6}[ \t]+(.+)$", re.MULTILINE)
 CONTATO = re.compile(r"(?<![\w.@+-])" + EMAIL.pattern + r"(?![\w@-]|\.[\w-])", EMAIL.flags)
+CONTATO_MARCADO = re.compile(
+    r"(?P<marca>\*{1,3}|`{1,3})(?P<email>" + EMAIL.pattern + r")(?P=marca)", EMAIL.flags
+)
 COMO_CANDIDATAR = re.compile(
     r"\b(?:como (?:se )?candidatar|how to apply|candidaturas?|inscricoes|envie (?:seu |o )?curriculo"
     r"|enviar (?:seu |o )?curriculo|mande (?:seu |o )?curriculo)\b"
@@ -48,6 +51,7 @@ def email_candidatura(corpo, secoes):
     for trecho in trechos:
         if re.search(r"\b(?:duvidas|perguntas|nao (?:envie|enviar)|exemplo)\b", normalizar(trecho)):
             continue
+        trecho = CONTATO_MARCADO.sub(r"<\g<email>>", trecho)
         for contato in CONTATO.findall(trecho):
             email = contato.casefold()
             usuario, dominio = email.split("@")
