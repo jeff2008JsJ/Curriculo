@@ -1,0 +1,4 @@
+empresa,cargo,email,local,modalidade,link,descricao
+Empresa Exemplo,Analista de Dados Jr,recrutamento@example.com,São Paulo,Híbrido,https://example.com/vagas/dados,Análise de indicadores com SQL
+Dados Exemplo,Analista de BI,vagas@example.org,Recife,Remoto,https://example.org/vagas/bi,Criação de painéis em Power BI
+Processos Exemplo,Analista de Automação de Processos,contato@example.net,Curitiba,Presencial,https://example.net/vagas/processos,Automação de rotinas com Python

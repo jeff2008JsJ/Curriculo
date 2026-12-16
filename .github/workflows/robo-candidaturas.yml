@@ -1,0 +1,85 @@
+name: Robô de candidaturas
+
+on:
+  pull_request:
+    paths:
+      - "robo-candidaturas/**"
+      - ".github/workflows/robo-candidaturas.yml"
+  schedule:
+    - cron: "0 13 * * *"
+  workflow_dispatch:
+    inputs:
+      modo:
+        description: "Modo da rodada"
+        type: choice
+        options:
+          - dry-run
+          - enviar
+        default: dry-run
+
+permissions:
+  contents: read
+
+jobs:
+  testes:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: robo-candidaturas
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Rodar testes sem enviar e-mails
+        run: |
+          python -m pip install -r requirements.txt
+          python -m pytest -q
+          python robo.py --dry-run
+
+  rodada:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: robo-candidaturas-historico
+      cancel-in-progress: false
+    defaults:
+      run:
+        working-directory: robo-candidaturas
+    env:
+      MODO: ${{ inputs.modo == 'enviar' && 'enviar' || (github.event_name == 'schedule' && vars.ROBO_ENVIO_AGENDADO == 'true' && 'enviar') || 'dry-run' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Rodar candidaturas no modo selecionado
+        env:
+          GMAIL_USER: ${{ secrets.GMAIL_USER }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          CANDIDATO_NOME: ${{ secrets.CANDIDATO_NOME }}
+          CANDIDATO_TELEFONE: ${{ secrets.CANDIDATO_TELEFONE }}
+          VAGAS_CSV: ${{ secrets.VAGAS_CSV }}
+        run: |
+          if [ "$MODO" = "enviar" ]; then
+            python robo.py --enviar
+          else
+            python robo.py --dry-run
+          fi
+      - name: Salvar histórico dos envios, inclusive após uma falha parcial
+        if: ${{ !cancelled() && env.MODO == 'enviar' }}
+        run: |
+          git add enviadas.json
+          if ! git diff --cached --quiet; then
+            git -c user.name="github-actions[bot]" \
+                -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+                commit -m "Atualiza histórico de candidaturas"
+            git pull --rebase origin main
+            git push origin HEAD:main
+          fi

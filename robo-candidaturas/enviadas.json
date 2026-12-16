@@ -1,0 +1,147 @@
+[
+  {
+    "empresa": "B3",
+    "email_sha256": null,
+    "data": "2026-12-09"
+  },
+  {
+    "empresa": "C6 Bank",
+    "email_sha256": null,
+    "data": "2026-12-09"
+  },
+  {
+    "empresa": "Caju",
+    "email_sha256": null,
+    "data": "2026-12-09"
+  },
+  {
+    "empresa": "HR Path",
+    "email_sha256": null,
+    "data": "2026-12-09"
+  },
+  {
+    "empresa": "Gradus",
+    "email_sha256": null,
+    "data": "2026-12-09"
+  },
+  {
+    "empresa": "Nitro",
+    "email_sha256": null,
+    "data": "2026-12-09"
+  },
+  {
+    "empresa": "AMcom",
+    "email_sha256": null,
+    "data": "2026-12-09"
+  },
+  {
+    "empresa": "Volkswagen Group Services",
+    "email_sha256": null,
+    "data": "2026-12-09"
+  },
+  {
+    "empresa": "Suno United Creators",
+    "email_sha256": null,
+    "data": "2026-12-09"
+  },
+  {
+    "empresa": "Fundação Vanzolini",
+    "email_sha256": "4aee77955084bd67188e0a4fd82cd1532cb633f844cabea08465088c8cba6f12",
+    "data": "2026-12-12"
+  },
+  {
+    "empresa": "Aggrega Benefícios (GGSaúde)",
+    "email_sha256": "23a8c6c01416ef84196ae96bcba0f2bdb1740ea748c87adf6890c734f3d01077",
+    "data": "2026-12-12"
+  },
+  {
+    "empresa": "JSL S.A.",
+    "email_sha256": "5633e675e5c4bc698cd44172a93a519bfccaa78ad0b259013b1226cad802f147",
+    "data": "2026-12-12"
+  },
+  {
+    "empresa": "Kinix",
+    "email_sha256": "9f34beab913e7e16c99bd24d9bcfee7a8f3fefac2ddde314f59848beab95e918",
+    "data": "2026-12-12"
+  },
+  {
+    "empresa": "SysMap Solutions",
+    "email_sha256": "4c4acf96a1099f536e2262d0712e3db83385f5539ffe6367fe73505d7e663e47",
+    "data": "2026-12-12"
+  },
+  {
+    "empresa": "Bluesix",
+    "email_sha256": "42653dc4ece1d7111c05e198ce02c85c4b79fc0a81cf140adbb34eda367f2534",
+    "data": "2026-12-13"
+  },
+  {
+    "empresa": "Get Italent",
+    "email_sha256": "d77b97b3f5837411c73e426e06fb4fe81fa8f54e07b5bdd58d9a53d2264f67f3",
+    "data": "2026-12-13"
+  },
+  {
+    "empresa": "DOMVS iT",
+    "email_sha256": "cb660325d24d074e9444600fc80e8e4aa51a32583e4127991b50129f2d86759d",
+    "data": "2026-12-13"
+  },
+  {
+    "empresa": "Rhaden Consulting",
+    "email_sha256": "6159f9e116860e0409882490f3315e0822b366ce225a4fabf03b36ba7db7fc52",
+    "data": "2026-12-13"
+  },
+  {
+    "empresa": "Petroplus",
+    "email_sha256": "808c2655e39a28c0b0529aa4351b2bc95536027762be33becacb98b0661b7d4c",
+    "data": "2026-12-13"
+  },
+  {
+    "empresa": "CWI Software",
+    "email_sha256": "19410649fa6f0a027ecde28bb591e5ab5dbe74c2389ec9d23017e96d2eb3f756",
+    "data": "2026-12-14"
+  },
+  {
+    "empresa": "Datastream Brasil",
+    "email_sha256": "65f1f8c3056784ff3ff09a081aa150a28f47c8788e8ae73fc4b2da672f33f9d2",
+    "data": "2026-12-14"
+  },
+  {
+    "empresa": "EP Conexões & Negócios LTDA",
+    "email_sha256": "1dfda7e3d0d0a60dc3966ce18cdad5458e478254488cfdbfa3f0dbb184ae99e1",
+    "data": "2026-12-14"
+  },
+  {
+    "empresa": "Grupo Orangefox",
+    "email_sha256": "9ba53ca099382ee69fdb61129d73ef607c1e292b366f4f8afc55826848d228c9",
+    "data": "2026-12-14"
+  },
+  {
+    "empresa": "Alumitre Esquadria de Alumínio",
+    "email_sha256": "3909d6be32c6239eb65eda55b2420d473e3fdd5cdeda2f836668ce72911a0431",
+    "data": "2026-12-14"
+  },
+  {
+    "empresa": "PDG IT",
+    "email_sha256": "837660d1c3baa938527ab2e14d5ad145fe2ba67d770e5495c8444d6d9b5a7fa1",
+    "data": "2026-12-15"
+  },
+  {
+    "empresa": "PeoplePRO",
+    "email_sha256": "0e398c36a7219613ef08e756f1f145019e12772df8a4a826793102927b8bdb60",
+    "data": "2026-12-15"
+  },
+  {
+    "empresa": "Miner",
+    "email_sha256": "53b33e48b07e3d3776247864b311a44f68de66763788da19b9c07ec8863b7d5d",
+    "data": "2026-12-15"
+  },
+  {
+    "empresa": "Forta Tech (Grupo Forta)",
+    "email_sha256": "1d96e98063abdbeaa08b7a7ff9bfb8a84cb2310911d787171279744934061ee2",
+    "data": "2026-12-15"
+  },
+  {
+    "empresa": "WK RH",
+    "email_sha256": "ba3cc4b398639d63514b1e4b8b76e30269d8b59de7d62aed02fd0c11e1ec4fd9",
+    "data": "2026-12-15"
+  }
+]
