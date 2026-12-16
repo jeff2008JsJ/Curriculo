@@ -19,7 +19,7 @@ O robô busca as palavras-chave no cargo e na descrição, sem distinguir maiús
 3. Configure `GMAIL_USER` com seu endereço Gmail e `GMAIL_APP_PASSWORD` com a senha de app. Não use sua senha normal e não salve a senha de app em arquivos ou no Git. O robô usa `smtp.gmail.com` com TLS na porta 465.
 4. Confira a simulação novamente; quando quiser enviar, execute `python robo.py --enviar`.
 
-`GEMINI_API_KEY` é opcional. Ela permite ao Gemini personalizar uma frase do e-mail usando somente empresa, cargo e descrição da vaga. O PDF, o endereço do destinatário e os dados da assinatura não são enviados ao Gemini. Sem chave ou se a API falhar, o robô usa o texto padrão.
+`GEMINI_API_KEY` é opcional. Ela permite ao Gemini personalizar uma frase do e-mail usando somente o nome do candidato, a empresa, o cargo e a descrição da vaga. O PDF, o endereço do destinatário e o telefone não são enviados ao Gemini. Sem chave, se a API falhar ou se a frase não passar na validação, o robô usa o texto padrão.
 
 ## GitHub Actions
 
