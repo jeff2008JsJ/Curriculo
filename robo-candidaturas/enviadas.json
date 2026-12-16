@@ -143,5 +143,10 @@
     "empresa": "WK RH",
     "email_sha256": "ba3cc4b398639d63514b1e4b8b76e30269d8b59de7d62aed02fd0c11e1ec4fd9",
     "data": "2026-12-15"
+  },
+  {
+    "empresa": "Empresa Teste",
+    "email_sha256": "238bb12801fa52b878ecf61d82f1fde3c281925ff708e942fcde776a90f15678",
+    "data": "2026-12-16"
   }
 ]
