@@ -19,6 +19,7 @@ COMO_CANDIDATAR = re.compile(
     r"\b(?:como (?:se )?candidatar|how to apply|candidaturas?|inscricoes|envie (?:seu |o )?curriculo"
     r"|enviar (?:seu |o )?curriculo|mande (?:seu |o )?curriculo)\b"
 )
+SECAO_CONTATO = re.compile(r"\b(?:duvidas|perguntas|contatos?|questions?|contacts?|enquiries|inquiries)\b")
 SECOES_LOCAL = {
     "local", "localizacao", "local de trabalho", "location", "modelo de trabalho", "work model", "modalidade"
 }
@@ -49,16 +50,26 @@ def secoes_markdown(corpo):
 def secoes_de_candidatura(corpo):
     secoes = []
     inicio = None
-    nivel = 0
+    nivel = nivel_ignorado = None
     for cabecalho in CABECALHO.finditer(corpo):
         nivel_atual = len(cabecalho["nivel"])
-        if inicio is not None:
-            if nivel_atual > nivel:
+        titulo = normalizar(CONTATO.sub("", cabecalho["titulo"]))
+        if nivel is not None and nivel_atual <= nivel:
+            if inicio is not None:
+                secoes.append(corpo[inicio:cabecalho.start()])
+            inicio = nivel = nivel_ignorado = None
+        if nivel is None:
+            if COMO_CANDIDATAR.search(titulo):
+                inicio, nivel = cabecalho.start(), nivel_atual
+            continue
+        if nivel_ignorado is not None:
+            if nivel_atual > nivel_ignorado:
                 continue
-            secoes.append(corpo[inicio:cabecalho.start()])
-            inicio = None
-        if COMO_CANDIDATAR.search(normalizar(cabecalho["titulo"])):
-            inicio, nivel = cabecalho.start(), nivel_atual
+            inicio, nivel_ignorado = cabecalho.start(), None
+        if SECAO_CONTATO.search(titulo):
+            if inicio < cabecalho.start():
+                secoes.append(corpo[inicio:cabecalho.start()])
+            inicio, nivel_ignorado = None, nivel_atual
     if inicio is not None:
         secoes.append(corpo[inicio:])
     return secoes
@@ -69,7 +80,10 @@ def email_candidatura(corpo):
     if secoes_candidatura:
         trechos = [linha for trecho in secoes_candidatura for linha in trecho.splitlines()]
     else:
-        trechos = [linha for linha in corpo.splitlines() if COMO_CANDIDATAR.search(normalizar(linha))]
+        trechos = [
+            linha for linha in corpo.splitlines()
+            if COMO_CANDIDATAR.search(normalizar(CONTATO.sub("", linha)))
+        ]
     emails = set()
     for trecho in trechos:
         if re.search(r"\b(?:duvidas|perguntas|nao (?:envie|enviar)|exemplo)\b", normalizar(trecho)):

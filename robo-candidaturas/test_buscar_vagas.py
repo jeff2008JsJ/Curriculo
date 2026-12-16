@@ -134,6 +134,24 @@ def test_le_email_do_cabecalho_ou_subsecao_sem_incluir_proxima_secao(secao, nive
     assert vaga["email"] == "rh@empresa.invalid.com"
 
 
+@pytest.mark.parametrize("titulo", ["Dúvidas", "Contato", "Questions"])
+def test_ignora_subsecao_de_contato_incluindo_suas_subsecoes(titulo):
+    corpo = (
+        CORPO.split("### Como se candidatar")[0]
+        + f"## Como se candidatar\n### {titulo}\n"
+        + "contato@empresa.invalid.com\n#### Outros canais\ninfo@empresa.invalid.com\n"
+        + "### Envio de currículo\nrh@empresa.invalid.com"
+    )
+    vaga = buscar_vagas.vaga_da_issue(issue(body=corpo), FONTE, AGORA.date(), {"metalfrio"})
+    assert vaga["email"] == "rh@empresa.invalid.com"
+
+
+@pytest.mark.parametrize("email", ["candidaturas@empresa.invalid.com", "rh@inscricoes.empresa.invalid.com"])
+def test_nao_reconhece_secao_de_candidatura_por_palavras_no_email(email):
+    corpo = CORPO.split("### Como se candidatar")[0] + f"## Contato: **{email}**"
+    assert buscar_vagas.vaga_da_issue(issue(body=corpo), FONTE, AGORA.date(), {"metalfrio"}) is None
+
+
 @pytest.mark.parametrize("campo", ["Requirements", "Technologies"])
 def test_filtra_palavra_chave_em_campos_ingleses_apos_descricao_longa(campo):
     corpo = (
