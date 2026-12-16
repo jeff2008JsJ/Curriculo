@@ -5,8 +5,8 @@ O robô lê uma lista de vagas que você já revisou e prepara candidaturas em p
 ## Prepare a lista e simule
 
 1. Use Python 3.12 e abra um terminal na pasta `robo-candidaturas/`.
-2. Use `vagas.csv` como referência. As colunas são `empresa,cargo,email,local,modalidade,link,descricao`. Um campo com vírgula deve ficar entre aspas. Inclua apenas vagas abertas cujo canal de candidatura aceite currículo por e-mail.
-3. Rode `python robo.py` ou `python robo.py --dry-run`. A simulação lista as vagas selecionadas sem chamar o Gmail ou o Gemini e sem alterar o histórico. Os endereços de exemplo são ignorados se você executar no modo de envio.
+2. Use `vagas.exemplo.csv` como referência para preencher o `vagas.csv`, que começa só com o cabeçalho. As colunas são `empresa,cargo,email,local,modalidade,link,descricao`. Um campo com vírgula deve ficar entre aspas. Inclua apenas vagas abertas cujo canal de candidatura aceite currículo por e-mail.
+3. Rode `python robo.py` ou `python robo.py --dry-run`. A simulação lista as vagas selecionadas sem chamar o Gmail ou o Gemini e sem alterar o histórico. Para experimentar com os exemplos no Linux, rode `VAGAS_CSV="$(cat vagas.exemplo.csv)" python robo.py --dry-run`. Esses endereços são ignorados no modo de envio.
 
 Se quiser, copie `config.example.json` para `config.json` e preencha `nome` e, opcionalmente, `telefone`. Também é possível usar `CANDIDATO_NOME` e `CANDIDATO_TELEFONE` no ambiente. Não publique a lista de contatos reais no repositório: use a cópia local sem adicioná-la ao Git ou passe o CSV pela variável de ambiente `VAGAS_CSV`.
 
@@ -23,7 +23,7 @@ O robô busca as palavras-chave no cargo e na descrição, sem distinguir maiús
 
 ## GitHub Actions
 
-Em **Settings → Secrets and variables → Actions**, configure os segredos `GMAIL_USER`, `GMAIL_APP_PASSWORD`, `CANDIDATO_NOME` e `VAGAS_CSV` (conteúdo completo do CSV, com cabeçalho). `CANDIDATO_TELEFONE` e `GEMINI_API_KEY` são opcionais. Sem o CSV privado, o workflow só tem acesso às vagas fictícias e não envia para elas.
+Em **Settings → Secrets and variables → Actions**, configure os segredos `GMAIL_USER`, `GMAIL_APP_PASSWORD`, `CANDIDATO_NOME` e `VAGAS_CSV` (conteúdo completo do CSV, com cabeçalho). `CANDIDATO_TELEFONE` e `GEMINI_API_KEY` são opcionais. Sem o CSV privado, o workflow usa a lista padrão, que vem vazia.
 
 Acesse **Actions → Robô de candidaturas → Run workflow** na branch `main`. A opção padrão é `dry-run`; selecione `enviar` apenas para uma rodada real. A execução diária está prevista para **13:00 UTC** e também começa em modo de simulação. Depois de revisar a configuração, crie a variável do repositório `ROBO_ENVIO_AGENDADO` com valor `true` para ativar o envio real agendado. Remova a variável para voltar a apenas simular.
 

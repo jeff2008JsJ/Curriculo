@@ -188,3 +188,11 @@ def test_historico_inicial_tem_apenas_os_campos_necessarios():
     historico = robo.carregar_historico(Path(robo.__file__).with_name("enviadas.json"))
     assert historico
     assert all(set(item) == {"empresa", "email_sha256", "data"} for item in historico)
+
+
+def test_csv_padrao_vazio_e_exemplos_separados():
+    pasta = Path(robo.__file__).parent
+    assert robo.carregar_vagas((pasta / "vagas.csv").read_text(encoding="utf-8")) == []
+    exemplos = robo.carregar_vagas((pasta / "vagas.exemplo.csv").read_text(encoding="utf-8"))
+    assert exemplos
+    assert robo.selecionar_vagas(exemplos, CONFIG, [], enviar=True) == []
