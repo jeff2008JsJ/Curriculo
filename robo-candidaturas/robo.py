@@ -116,7 +116,7 @@ def selecionar_vagas(vagas, config, historico, *, enviar=False):
         selecionadas.append(vaga)
         empresas.add(empresa)
         emails.add(contato)
-        if len(selecionadas) >= min(config["limite_diario"], LIMITE_MAXIMO):
+        if not enviar and len(selecionadas) >= min(config["limite_diario"], LIMITE_MAXIMO):
             break
     return selecionadas
 
@@ -170,12 +170,14 @@ def criar_mensagem(vaga, config, remetente, pdf, chave_gemini):
     return mensagem
 
 
-def registrar_envio(caminho, historico, vaga):
+def registrar_resultado(caminho, historico, vaga, *, falha=False):
     registro = {
         "empresa": vaga["empresa"],
         "email_sha256": chave_email(vaga["email"]),
         "data": date.today().isoformat(),
     }
+    if falha:
+        registro["status"] = "falha"
     temporario = caminho.with_suffix(".tmp")
     temporario.write_text(json.dumps([*historico, registro], ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     temporario.replace(caminho)
@@ -211,17 +213,33 @@ def rodar(enviar):
         raise ValueError("O arquivo do currículo não é um PDF.")
     chave_gemini = os.environ.get("GEMINI_API_KEY")
     enviadas = 0
+    falhas = 0
+    limite = min(config["limite_diario"], LIMITE_MAXIMO)
     try:
         with smtplib.SMTP_SSL("smtp.gmail.com", 465, context=ssl.create_default_context(), timeout=30) as smtp:
             smtp.login(remetente, senha)
             for vaga in selecionadas:
-                recusadas = smtp.send_message(criar_mensagem(vaga, config, remetente, pdf, chave_gemini))
+                mensagem = criar_mensagem(vaga, config, remetente, pdf, chave_gemini)
+                try:
+                    recusadas = smtp.send_message(mensagem)
+                except smtplib.SMTPRecipientsRefused as erro:
+                    if not erro.recipients:
+                        raise
+                    recusadas = erro.recipients
                 if recusadas:
-                    raise smtplib.SMTPRecipientsRefused(recusadas)
-                registrar_envio(historico_arquivo, historico, vaga)
+                    codigo, _ = recusadas.get(vaga["email"], (0, b""))
+                    if not 500 <= codigo < 600:
+                        raise smtplib.SMTPRecipientsRefused(recusadas)
+                    registrar_resultado(historico_arquivo, historico, vaga, falha=True)
+                    falhas += 1
+                    print(f"Destinatário recusado permanentemente (SMTP {codigo}); falha registrada.", file=sys.stderr)
+                    continue
+                registrar_resultado(historico_arquivo, historico, vaga)
                 enviadas += 1
+                if enviadas >= limite:
+                    break
     finally:
-        print(f"{enviadas} candidatura(s) enviada(s) e registrada(s) nesta rodada.")
+        print(f"{enviadas} candidatura(s) enviada(s) e registrada(s); {falhas} recusa(s) permanente(s).")
 
 
 def main():

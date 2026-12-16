@@ -134,6 +134,47 @@ def test_registra_somente_os_envios_aceitos_com_anexo(ambiente, monkeypatch):
     }]
 
 
+@pytest.mark.parametrize("retornar_recusa", [False, True])
+def test_recusa_permanente_nao_consume_limite_e_nao_e_repetida(
+    ambiente, monkeypatch, capsys, retornar_recusa
+):
+    monkeypatch.setenv(
+        "VAGAS_CSV",
+        CSV.replace(".invalid", ".example")
+        + "Equipe B,Analista de BI,rh@equipe-b.example,,,,\n"
+        + "Equipe C,Analista de BI,rh@equipe-c.example,,,,\n",
+    )
+    (ambiente.parent / "config.json").write_text('{"limite_diario": 1}', encoding="utf-8")
+    recusadas = {"rh@equipe-a.example": (550, b"mailbox unavailable")}
+    recusa = recusadas if retornar_recusa else smtplib.SMTPRecipientsRefused(recusadas)
+    with patch.object(robo.smtplib, "SMTP_SSL") as smtp:
+        conexao = smtp.return_value.__enter__.return_value
+        conexao.send_message.side_effect = [recusa, {}, {}]
+        robo.rodar(enviar=True)
+        assert conexao.send_message.call_count == 2
+        registros = robo.carregar_historico(ambiente)
+        assert [item["empresa"] for item in registros] == ["Equipe A", "Equipe B"]
+        assert registros[0]["status"] == "falha"
+        assert "status" not in registros[1]
+        assert "SMTP 550" in capsys.readouterr().err
+
+        robo.rodar(enviar=True)
+        assert conexao.send_message.call_count == 3
+        assert conexao.send_message.call_args.args[0]["To"] == "rh@equipe-c.example"
+
+
+def test_recusa_temporaria_interrompe_sem_registrar_falha(ambiente, monkeypatch):
+    monkeypatch.setenv("VAGAS_CSV", CSV.replace(".invalid", ".example"))
+    with patch.object(robo.smtplib, "SMTP_SSL") as smtp:
+        conexao = smtp.return_value.__enter__.return_value
+        conexao.send_message.side_effect = smtplib.SMTPRecipientsRefused(
+            {"rh@equipe-a.example": (450, b"mailbox temporarily unavailable")}
+        )
+        with pytest.raises(smtplib.SMTPRecipientsRefused):
+            robo.rodar(enviar=True)
+    assert robo.carregar_historico(ambiente) == []
+
+
 def test_gemini_falha_sem_prejudicar_a_mensagem():
     oportunidade = vaga("Equipe A", "rh@equipe-a.invalid")
     with patch.object(robo, "urlopen", side_effect=OSError) as gemini:
