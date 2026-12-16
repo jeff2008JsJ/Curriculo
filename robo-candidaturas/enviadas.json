@@ -148,5 +148,15 @@
     "empresa": "Empresa Teste",
     "email_sha256": "238bb12801fa52b878ecf61d82f1fde3c281925ff708e942fcde776a90f15678",
     "data": "2026-12-16"
+  },
+  {
+    "empresa": "alygn",
+    "email_sha256": "6b77143ba53b499eeef1880620ad20fb09ed999c1e9a9f51701aaeba3706fdec",
+    "data": "2026-12-16"
+  },
+  {
+    "empresa": "databite",
+    "email_sha256": "a6a06393f26e8dc934ca7b76e1732b42a120d931770f9a9f2e1898cab5f7d102",
+    "data": "2026-12-16"
   }
 ]
