@@ -67,6 +67,28 @@ def test_busca_repositorio_publico_e_mapeia_issue_com_email_de_candidatura():
     assert requisicao.get_header("Authorization") == "Bearer token-ficticio"
 
 
+@pytest.mark.parametrize(("fonte", "habilidade"), [
+    ("phpdevbr/vagas", "Excel"),
+    ("dotnetdevbr/vagas", "VBA"),
+])
+def test_fontes_adicionadas_aplicam_palavras_chave_do_perfil(fonte, habilidade):
+    config = json.loads(Path(robo.__file__).with_name("config.example.json").read_text(encoding="utf-8"))
+    assert fonte in config["fontes_github"]
+    config["fontes_github"] = [fonte]
+    anuncio = issue(
+        title="[SP] Analista de relatórios",
+        body=CORPO.replace("Criação de painéis em Power BI.", f"Preparação de relatórios com {habilidade}."),
+    )
+    with patch.object(buscar_vagas, "urlopen", side_effect=[
+        resposta_json({"visibility": "public", "has_issues": True}),
+        resposta_json([anuncio]),
+    ]) as http:
+        encontradas = buscar_vagas.buscar_vagas(config, agora=AGORA)
+    assert len(encontradas) == 1
+    assert f"/repos/{fonte}/issues?" in http.call_args.args[0].full_url
+    assert robo.selecionar_vagas(encontradas, config, []) == encontradas
+
+
 @pytest.mark.parametrize(
     "campos",
     [
@@ -207,6 +229,7 @@ def test_robo_combina_csv_manual_e_busca_aplicando_filtros_e_sem_gravar(tmp_path
         robo.rodar(enviar=False, buscar=True)
         smtp.assert_not_called()
     saida = capsys.readouterr().out
+    assert "Busca pública: 1 vaga(s) nova(s) compatível(is)." in saida
     assert "- Empresa Manual: Analista de SQL\n- Equipe Exemplo: Analista de BI" in saida
     assert "- Duplicada" not in saida and "- Já enviada" not in saida and "- Fora da área" not in saida
     assert csv.read_text(encoding="utf-8") == csv_texto

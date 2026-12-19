@@ -2,9 +2,15 @@
   "nome": "Jerfferson de Carvalho Santos",
   "telefone": "",
   "curriculo": "../curriculo.pdf",
-  "palavras_chave": ["Analista de Dados Jr", "BI", "Automação de Processos", "Python", "SQL", "Power BI"],
+  "palavras_chave": [
+    "Analista de Dados Jr", "Analista de Dados", "Análise de Dados", "Engenharia de Dados", "Ciência de Dados",
+    "BI", "Automação de Processos", "Automação", "Excel", "VBA", "Python", "SQL", "Power BI"
+  ],
   "limite_diario": 5,
   "empresas_bloqueadas": ["Metalfrio"],
-  "fontes_github": ["backend-br/vagas", "frontendbr/vagas", "react-brasil/vagas", "qa-brasil/vagas"],
+  "fontes_github": [
+    "backend-br/vagas", "frontendbr/vagas", "react-brasil/vagas", "qa-brasil/vagas",
+    "phpdevbr/vagas", "dotnetdevbr/vagas"
+  ],
   "idade_maxima_vaga_dias": 30
 }
