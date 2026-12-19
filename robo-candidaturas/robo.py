@@ -207,17 +207,27 @@ def rodar(enviar, *, buscar=False):
     if not csv_texto:
         csv_texto = (PASTA / "vagas.csv").read_text(encoding="utf-8")
     vagas = carregar_vagas(csv_texto)
+    limite = limite_restante(config, historico)
     if buscar:
         from buscar_vagas import buscar_vagas
 
         novas = buscar_vagas(config, os.environ.get("GITHUB_TOKEN"))
         links = {vaga["link"].casefold().rstrip("/") for vaga in vagas if vaga["link"]}
+        links_novos = set()
         for vaga in novas:
             link = vaga["link"].casefold().rstrip("/")
             if link not in links:
                 vagas.append(vaga)
                 links.add(link)
+                links_novos.add(vaga["link"])
+        elegiveis = selecionar_vagas(vagas, config, historico, enviar=True)
+        quantidade = sum(vaga["link"] in links_novos for vaga in elegiveis)
+        print(f"Busca pública: {quantidade} vaga(s) nova(s) compatível(is).")
     selecionadas = selecionar_vagas(vagas, config, historico, enviar=enviar)
+    if not enviar:
+        selecionadas = selecionadas[:limite]
+    elif not limite:
+        selecionadas = []
     print(f"{len(vagas)} vaga(s) lida(s); {len(selecionadas)} selecionada(s) nesta rodada.")
     if not enviar:
         if os.environ.get("GITHUB_ACTIONS") != "true":
@@ -239,7 +249,6 @@ def rodar(enviar, *, buscar=False):
     chave_gemini = os.environ.get("GEMINI_API_KEY")
     enviadas = 0
     falhas = 0
-    limite = min(config["limite_diario"], LIMITE_MAXIMO)
     try:
         with smtplib.SMTP_SSL("smtp.gmail.com", 465, context=ssl.create_default_context(), timeout=30) as smtp:
             smtp.login(remetente, senha)
@@ -265,6 +274,12 @@ def rodar(enviar, *, buscar=False):
                     break
     finally:
         print(f"{enviadas} candidatura(s) enviada(s) e registrada(s); {falhas} recusa(s) permanente(s).")
+
+
+def limite_restante(config, historico):
+    hoje = date.today().isoformat()
+    enviadas = sum(item.get("data") == hoje and item.get("status") != "falha" for item in historico)
+    return max(0, min(config["limite_diario"], LIMITE_MAXIMO - enviadas))
 
 
 def main():

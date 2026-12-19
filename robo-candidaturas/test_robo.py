@@ -1,6 +1,7 @@
 import io
 import json
 import smtplib
+from datetime import timedelta
 from pathlib import Path
 from unittest.mock import patch
 
@@ -162,6 +163,32 @@ def test_registra_somente_os_envios_aceitos_com_anexo(ambiente, monkeypatch):
         "email_sha256": robo.chave_email("rh@equipe-a.example"),
         "data": robo.date.today().isoformat(),
     }]
+
+
+def test_cota_de_cinco_envios_e_compartilhada_entre_rodadas(ambiente, monkeypatch):
+    hoje = robo.date.today()
+    registros = [{"empresa": f"Enviada {i}", "data": hoje.isoformat()} for i in range(4)]
+    registros += [
+        {"empresa": "Recusa permanente", "data": hoje.isoformat(), "status": "falha"},
+        {"empresa": "Envio de ontem", "data": (hoje - timedelta(days=1)).isoformat()},
+    ]
+    ambiente.write_text(json.dumps(registros), encoding="utf-8")
+    monkeypatch.setenv(
+        "VAGAS_CSV",
+        CSV.replace(".invalid", ".example") + "Equipe B,Analista de BI,rh@equipe-b.example,,,,\n",
+    )
+
+    with patch.object(robo.smtplib, "SMTP_SSL") as smtp:
+        conexao = smtp.return_value.__enter__.return_value
+        conexao.send_message.return_value = {}
+        robo.rodar(enviar=True)
+        smtp.assert_called_once()
+        conexao.send_message.assert_called_once()
+        robo.rodar(enviar=True)
+        smtp.assert_called_once()
+        conexao.send_message.assert_called_once()
+
+    assert len(robo.carregar_historico(ambiente)) == len(registros) + 1
 
 
 @pytest.mark.parametrize("retornar_recusa", [False, True])
